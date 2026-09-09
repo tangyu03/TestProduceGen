@@ -1,5 +1,7 @@
 # 需求文档 → Python DSL 转换
 
+**阅读策略**：本文档分三层。§0–§1 为全程契约，执行前完整理解；§2–Step 4 为分步规范，按执行序列表逐节执行，执行到该节时精读该节；§6 为 API 签名速查、§7 为示例集，落盘写到对应 API/模式时回看对照，无需预读。
+
 ## 0 总则
 
 1. 实体/状态/转换由 §2 事件台账推导，判据唯一，无模式枚举。
@@ -25,7 +27,7 @@
 
 ## 1 契约
 
-- 术语：XC＝跨实体约束（`add_xc` 产物）；BR＝业务规则（`add_br` 产物）；镜像＝跨实体 precondition 复制为 XC；事件台账＝`build()` 内的 `add_event` 调用序列，是数据文件本体；编号移交＝数据文件只写局部标签，正式编号由框架分配。
+- 术语：XC＝跨实体约束（`add_xc` 产物）；BR＝业务规则（`add_br` 产物）；镜像＝跨实体 precondition 复制为 XC；事件台账＝`build()` 内的 `add_event` 调用序列，是数据文件本体。
 - 输出：`srs_data/<文档名>.py`，单 `build()`，头为 `add_event` 序列。形态三种：数据文件 / critical 中断 JSON / 断点锚点。`build()` 内仅骨架与 API 调用。
 - 骨架逐字保留（docstring、import、build 头尾、DomainModel 绑定、台账段位）：
 
@@ -41,25 +43,14 @@ def build() -> DomainModel:
     return m
 ```
 
-- 元数据结构化落盘供框架校验。document_scope＝章节号清单（"§4.1；§6.2；§7.2–§7.9"，平行流程差异说明附后）；产物 source_ref 须落在声明章节内；收缩平行流程 → 分支降属性或补最小链，差异注于 scope。
+- 元数据结构化落盘供框架校验。document_scope＝章节号清单（“§4.1；§6.2；§7.2–§7.9”，平行流程差异说明附后）；产物 source_ref 须落在声明章节内；收缩平行流程 → 分支降属性或补最小链，差异注于 scope。
 - 编号：事件 `e01…`、转换 `t01…`、XC `x01…`、BR `b01…`、invalid `i01…`、角色 `r01…`（小写无横线）；实体 ID＝`E-{2~6 字母缩写}`；角色 id 直接落盘，引用一律走 `name`。
 - API 全用关键字参数，唯一例外 `state_ref` 三参同型可位置式。
 - source_ref 非空且可定位原文，子项号真实，复合引用以 `；` 分隔。XC 继承宿主 source_ref：镜像/联动取 `source_transition` 所指转换的 ref；4.5判取持有对应 precondition 的转换的 ref。
 - 异常处理：critical（枚举缺失无推据/核心矛盾不可取舍）→ 立即停止，仅输出中断 JSON；其余 minor → 假设填充＋inferred；口径不一致但不构成矛盾 → 两口径并列写入 `note={"ambiguity": "..."}`，由框架收集；截断续传锚点：`断点位置: Step {N} | 已完成: {标签列表} | 下一个待处理: {标签及未完成字段}`。
 - 回写：Step 1–4 发现新动词/新角色/操作归属，在当前位置插入追加调用（注释标来源 Step）；`action_verbs` 追加去重，`permission` 同角色取并集。
-- inferred 标注（推断与依据成对落盘）：
-
-| 推断对象 | 标注方式 |
-|---|---|
-| 状态值 | 维度级 `inferred` 列表＋维度级 `note` 写依据 |
-| attr / op | `N(inferred=True, comment="依据…")` |
-| 转换/结构/BR | `note={"inferred": True, "comment": "依据…"}` |
-| XC / IT | 无 note，由源转换/源规则继承 |
-
-- 判定自报：
-  - direction 注命中级次（⓪–⑤）；结构四元注 a/b/c/d；分支三型注型别序号（①②③，写入 evidence）。
-  - op category 命中 ①–④ 特殊类时注序号。
-  - BR restrictive=True 时 note 注命中强制原词（如"必须"、"每天上午9点"）。
+- inferred 标注（推断与依据成对落盘）：状态值 → 维度级 `inferred` 列表＋维度级 `note` 写依据；attr/op → `N(inferred=True, comment="依据…")`；转换/结构/BR → `note={"inferred": True, "comment": "依据…"}`；XC/IT 无 note，由源转换/源规则继承。
+- 判定自报：direction 注命中级次（⓪–⑤）；结构四元注 a/b/c/d；分支三型注型别序号（①②③，写入 evidence）；op category 命中 ①–④ 特殊类时注序号；BR restrictive=True 时 note 注命中强制原词（如“必须”、“每天上午9点”）。
 - 铁律：
   - 文档即数据：矛盾 → critical。
   - 空值规范：缺省 `[]`，critical 豁免。
@@ -304,7 +295,7 @@ BR → `m.add_br()`：仅规范性约束句生成（纯描述性叙述不生成�
 
 ## 5 修复
 
-回喂格式：`[{"check": "<校验码>", "labels": ["t07"], "expected": "…"}]`。最小修复：改回喂点名项及其连带依赖（台账简写、state_ref 端点、分支/引用注册、note 锚点），无关段落不碰；修补 confidence≤medium；根源漏事件 → 先补 `add_event` 再补转换（回喂触发的补事件是合法回修）。
+最小修复：改回喂点名项及其连带依赖（台账简写、state_ref 端点、分支/引用注册、note 锚点），无关段落不碰；修补 confidence≤medium；根源漏事件 → 先补 `add_event` 再补转换（回喂触发的补事件是合法回修）。
 
 分支回填偏差（target_transition 语义描述无唯一候选）：正常完成路径若 `meta.branch_tt_deviations` 非空，按 action 词锚重写描述；偏差属优雅降级，warn 级不断中断。
 
@@ -313,7 +304,7 @@ BR → `m.add_br()`：仅规范性约束句生成（纯描述性叙述不生成�
 ```python
 m = DomainModel(source, document_scope)  # document_scope＝章节号清单
 m.add_event(eid, entity, dimension, action, actor, precondition, consequence, source_ref)
-# entity 用 E-ID；precondition＝"自身状态值"、"自身状态值；E-ID.状态值"（跨主体门禁）或"初始"
+# entity 用 E-ID；precondition 三种取值见 §2
 m.set_prohibition_config(config)           # 限调一次
 m.add_action_verbs(verbs); m.add_prohibit_keywords(keywords)
 m.add_role(id, name, readonly=False)       # name＝原文角色名逐字复制
@@ -326,8 +317,7 @@ m.add_entity(id, name, desc, type="core", tags, attributes, state_dimensions, op
 m.add_structural(frm, to, relation_type, cardinality, ownership_dimension, desc, confidence="high", note=None)
 m.add_branch_dimension(dimension, entity, values, impact_scope, evidence, branches)
 m.add_trans(tid, entity, dimension, frm, to, action, role, preconditions, expected_results, traits, direction, priority, source_ref, note=None, branch_values=None)
-# branch_values＝分支归属（生命周期身份）：仅在哪些分支值下存在；
-# 空/缺省＝共享模板（每个分支值下都实例化）或非分支转换。见 §3.1 归属铁律。
+# branch_values＝分支归属（生命周期身份），详见 §3.1 归属铁律
 m.add_causal(frm, to, desc, trigger, trigger_source, evidence_transitions=None, rollback_propagation=False, confidence="high", note=None)  # frm/to＝实体 ID
 m.add_invalid(iid, entity, frm, to, reason, source_ref)
 m.add_xc(xid, source_entity, source_transition, source_state, target_entity, target_dimension, target_condition, desc, source_ref, target_transition=None, xc_source)
@@ -461,7 +451,6 @@ m.add_br(
     entities_involved=["E-BMJL"], source_ref="20.5.2.3", restrictive=True,
     note={"comment": "restrictive命中'每天上午9点'（量化强制触发）；category判通知；无状态落点，不入台账/operations"},
 )
-
 # 角色引用一律 name；note.role 多角色写列表；分支承载＝branch_dimensions 参数；支持性规则 restrictive 缺省：
 m.add_permission(role="项目管理员", operations=["查询项目", "新增项目", "文件整理"])
 m.add_br(
