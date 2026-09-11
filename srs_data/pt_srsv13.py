@@ -1461,7 +1461,7 @@ def build() -> DomainModel:
         frm=None, to="启用", action="新增标准库", role="系统管理人员",
         preconditions=[],
         expected_results=["点击提交表单，创建标准库，状态为表单所选值（启用/停用）"],
-        traits=["form_selected_state"], direction="forward", priority="P1",
+        traits=[], direction="forward", priority="P1",
         source_ref="20.4.2.2新增标准库",
         note={"comment": "源自e58；⓪创建转换；表单状态单选含启用/停用（必填），缺省取启用，停用创建为表单分支差异经属性承载；form_selected_state=创建转换的目标状态由表单所选值决定，S1 不合成'状态转换为{to}'硬断言"},
     )

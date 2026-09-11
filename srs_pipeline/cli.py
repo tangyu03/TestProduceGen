@@ -6,7 +6,8 @@ import json
 import sys
 
 from .model import (CriticalAmbiguity, build_deviation_feedback,
-                    build_downgrade_feedback, build_feedback, interrupt_schema)
+                    build_contract_feedback, build_downgrade_feedback,
+                    build_feedback, interrupt_schema)
 
 def main(argv=None) -> int:
     # GBK 控制台（Windows 中文默认 cp936）打印 Unicode 描述（如 ↔）会
@@ -25,7 +26,7 @@ def main(argv=None) -> int:
                          "投给 LLM 再生成）；缺省不落盘，仅控制台打印")
     ap.add_argument("--doc", help="需求原文路径；提供后启用 C15 反幻觉审计与双通道对账")
     ap.add_argument("--strict", action="store_true",
-                    help="存在 error 时退出码非 0（接 CI 用）")
+                    help="存在 error 或分支回填偏差（C31）时退出码非 0（接 CI 用）")
     args = ap.parse_args(argv)
 
     model = importlib.import_module(args.module).build()
@@ -65,11 +66,15 @@ def main(argv=None) -> int:
             print(f"  - [{item['kind']}] {item['concept']}")
     # 自动降级（C03 锚点/C08 组合）＋分支回填偏差（C31 warn）闭合修复回路：
     # 正常完成也回喂 §5 格式给 LLM（无原文依据的修补须在数据源头修正）。
+    contract_fb = build_contract_feedback(report)
     downgrade_fb = build_downgrade_feedback(report)
     deviations = model.meta.get("branch_tt_deviations", [])
-    fb = downgrade_fb + (build_deviation_feedback(deviations) if deviations else [])
+    fb = contract_fb + downgrade_fb + \
+        (build_deviation_feedback(deviations) if deviations else [])
     if fb:
         tags = []
+        if contract_fb:
+            tags.append(f"契约校验 {len(contract_fb)} 项")
         if downgrade_fb:
             tags.append(f"自动降级 {len(downgrade_fb)} 项")
         if deviations:
@@ -84,7 +89,9 @@ def main(argv=None) -> int:
             print(json.dumps(fb, ensure_ascii=False, indent=2))
     print(f"输出: {args.output} | consistency_check="
           f"{output['_meta']['consistency_check']}")
-    return 1 if (args.strict and report.errors) else 0
+    strict_gated = bool(report.errors) or any(
+        i.check == "C31" for i in report.warnings)
+    return 1 if (args.strict and strict_gated) else 0
 
 if __name__ == "__main__":
     sys.exit(main())

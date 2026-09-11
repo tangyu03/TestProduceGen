@@ -91,7 +91,8 @@ class Validator:
         for c in (self.c01_reference_integrity, self.c02_state_structure,
                   self.c03_precondition_structure, self.c04_mirror_integrity,
                   self.c05_branch_penetration, self.c06_structural_consistency,
-                  self.c07_causal_consistency, self.c08_composition_sync,
+                  self.j11_causal_uniqueness, self.c07_causal_consistency,
+                  self.c08_composition_sync,
                   self.c09_cross_module, self.c10_char_safety,
                   self.c11_null_spec, self.c12_operations, self.c13_direction,
                   self.c14_expected_direction, self.c16_state_whitelist,
@@ -104,9 +105,480 @@ class Validator:
                   self.c28_inv_branch_br_hook, self.c29_inv_op_ref_entity,
                   self.c30_inv_op_link, self.c31_inv_branch_tt_deviation):
             c()
+        for c in (self.j01_landed_apis, self.j02_reference_resolution,
+                  self.j03_single_birth, self.j04_first_occurrence_coverage,
+                  self.j05_op_transition_hooks, self.j06_orphan_trace,
+                  self.j07_schema_compliance, self.j08_pair_gate,
+                  self.j09_companion_creation, self.j10_multi_face_birth,
+                  self.j12_document_identity, self.j13_branch_ownership):
+            c()
         for fn in self._extra:
             fn(self, self.report)
         return self.report
+
+    # ---- 机制契约 J1-J13 ----
+    def _j1_record(self, name):
+        return self.m.api_calls.get(name, 0)
+
+    def j01_landed_apis(self):
+        """J1：执行序列各节在有可登记内容时至少一次真实调用。
+
+        真实调用由 DomainModel 在 add_* 校验通过后登记，避免把“集合为空
+        但调用失败”误判为已落盘。带明确内容信号的缺调用为 error；只有
+        推导性信号（如多实体可能无结构关系）降为 warning。
+        """
+        r = self.report
+        m = self.m
+        if self._j1_record("add_event") == 0 and m.transitions:
+            r.error("J1", self._hint(
+                "§2 事件台账", "有状态转换但 add_event 零调用",
+                "先补 add_event 台账，再补对应转换"), "add_event")
+        if self._j1_record("set_prohibition_config") == 0 and \
+                (m.events or m.transitions):
+            r.error("J1", self._hint(
+                "1.0 词表", "set_prohibition_config 零调用",
+                "调用一次 m.set_prohibition_config(config=...)"), "set_prohibition_config")
+        non_system_roles = {x for t in m.transitions
+                            for x in (t["role"] if isinstance(t["role"], (list, tuple))
+                                      else [t["role"]])
+                            if x not in RESERVED_ROLES}
+        if self._j1_record("add_role") == 0 and non_system_roles:
+            r.error("J1", self._hint(
+                "1.1 角色", f"转换使用角色 {sorted(non_system_roles)} 但 add_role 零调用",
+                "先 add_role 登记角色"), "add_role")
+        if self._j1_record("add_permission") == 0 and any(
+                e["operations"] for e in m.entities):
+            r.warn("J1", self._hint(
+                "1.1 权限", "实体已有 operations 但 add_permission 零调用",
+                "按角色补 add_permission"), "add_permission")
+        if self._j1_record("add_entity") == 0 and (m.events or m.transitions):
+            r.error("J1", self._hint(
+                "1.4 实体", "有台账/转换但 add_entity 零调用",
+                "先 add_entity 建承载实体"), "add_entity")
+        if self._j1_record("add_structural") == 0 and len(m.entities) > 1:
+            r.warn("J1", self._hint(
+                "1.5 结构关系", "多实体但 add_structural 零调用",
+                "复核是否存在归属/引用关系；确无则补充排除依据"), "add_structural")
+        branch_like = any("branch" in t.get("traits", []) for t in m.transitions)
+        if self._j1_record("add_branch_dimension") == 0 and branch_like:
+            r.warn("J1", self._hint(
+                "Step2 分支", "有 branch 转换但 add_branch_dimension 零调用",
+                "注册分支维度或删除误标 branch 的 traits"), "add_branch_dimension")
+        if self._j1_record("add_trans") == 0 and m.events:
+            r.error("J1", self._hint(
+                "3.1 转换", "有事件台账但 add_trans 零调用",
+                "为每条事件状态面补 add_trans"), "add_trans")
+        stateful_ops = self._j5_stateful_ops()
+        if self._j1_record("link_op_transition") == 0 and stateful_ops:
+            r.error("J1", self._hint(
+                "3.3 op-转换关联",
+                f"有状态迁移 op {len(stateful_ops)} 个但 link_op_transition 零调用",
+                "补 link_op_transition 或在 op.note 明写豁免理由"),
+                "link_op_transition")
+        if self._j1_record("add_trans") and not any(
+                t["preconditions"] for t in m.transitions):
+            r.warn("J1", self._hint(
+                "3.2 前置构造", "已有转换但 precond/state_ref 全部为空",
+                "复核创建/门禁前置；确无则可豁免"), "precond")
+        step5 = (self._j1_record("add_invalid")
+                 + self._j1_record("add_xc") + self._j1_record("add_br"))
+        if step5 == 0 and m.transitions:
+            r.warn("J1", self._hint(
+                "Step4 约束", "invalid/XC/BR 三类均零调用",
+                "回访原文补充约束；确无约束则补充排除依据"), "add_br")
+
+    def j02_reference_resolution(self):
+        """J2：产物内引用端点与来源可定位。"""
+        r = self.report
+        for t in self.m.transitions:
+            d = self.dims.get((t["entity"], t["dimension"]))
+            if d is None:
+                continue        # C01 已报实体/维度缺失
+            for state in (t["from"], t["to"]):
+                if state is not None and state not in d["states"]:
+                    r.error("J2", self._hint(
+                        t["id"], f"转换端点 {state!r} 不在维度值域",
+                        "修正 frm/to 或补 states"), t["id"])
+            for p in t["preconditions"]:
+                if p.get("type") != "state_ref" or not isinstance(p.get("ref"), dict):
+                    continue
+                ref = p["ref"]
+                d = self.dims.get((ref.get("entity"), ref.get("dimension")))
+                if d is None or ref.get("state") not in d["states"]:
+                    r.error("J2", self._hint(
+                        t["id"], f"state_ref 三元组不可定位：{ref!r}",
+                        "改为实际持有该状态的 entity.dimension.state"), t["id"])
+        actor_ids = ({x["name"] for x in self.m.roles} | set(RESERVED_ROLES))
+        for e in self.m._events.values():
+            if e["actor"] not in actor_ids:
+                r.error("J2", self._hint(
+                    e["id"], f"actor {e['actor']!r} 不在角色 name 中",
+                    "改为 add_role 的 name 或 system"), e["id"])
+        branch_values = {b["value"] for d in self.m.branch_dimensions
+                         for b in d["branches"] if b.get("value")}
+        for t in self.m.transitions:
+            bad = [v for v in t.get("branch_values", []) if v not in branch_values]
+            if bad:
+                r.error("J2", self._hint(
+                    t["id"], f"branch_values 不在分支值域: {bad}",
+                    "改为 add_branch_dimension 的 value，或先注册分支维度"), t["id"])
+        for link in self.m.op_links:
+            bad = [tid for tid in link["transitions"] if tid not in self.trans]
+            if bad:
+                r.error("J2", self._hint(
+                    f"{link['entity']}.{link['op']}",
+                    f"link_op_transition 目标不存在: {bad}",
+                    "改为已声明转换的 tid"), link["entity"])
+        artifacts = []
+        for e in self.m.entities:
+            for o in e["operations"]:
+                artifacts.append((o, self._flatten(o)))
+        for coll in (self.m.transitions, self.m.business_rules,
+                     self.m.invalid_transitions, self.m.cross_entity):
+            for x in coll:
+                artifacts.append((x, self._flatten(x)))
+        for kw in self.m.prohibition_config.get("prohibit_keywords", []):
+            if not any(kw in text and item.get("source_ref")
+                       for item, text in artifacts):
+                r.warn("J2", self._hint(
+                    f"prohibit_keyword[{kw!r}]",
+                    "未在带 source_ref 的产物内容中定位",
+                    "核对原文；保留时在 BR/precondition/invalid 内容中保留原句并携带 source_ref"),
+                    kw)
+        all_text = " ".join(filter(None, (
+            self._flatten(self.m.meta),
+            *(self._flatten(x) for x in self.m.transitions),
+            *(self._flatten(x) for x in self.m.business_rules),
+            *(self._flatten(x) for x in self.m.cross_entity),
+            *(self._flatten(x) for x in self.m.invalid_transitions))))
+        if "[待写入" in all_text:
+            r.error("J2", self._hint(
+                "交付产物", "残留 [待写入 标记",
+                "逐条兑现为 add_xc/add_br 或删除未兑现标记"), "[待写入")
+
+    def j03_single_birth(self):
+        """J3：单次出生；平行流程的互斥分支身份可合法分立。"""
+        r = self.report
+        by_dim = {}
+        for t in self.m.transitions:
+            by_dim.setdefault((t["entity"], t["dimension"]), []).append(t)
+        for key, ts in by_dim.items():
+            creates = [t for t in ts if t["from"] is None]
+            for i, a in enumerate(creates):
+                for b in creates[i + 1:]:
+                    av, bv = set(a.get("branch_values") or []), \
+                        set(b.get("branch_values") or [])
+                    if not av or not bv or (av & bv):
+                        r.error("J3", self._hint(
+                            f"{key[0]}.{key[1]}",
+                            f"同一维度重复 frm=None 出生：{a['id']} / {b['id']}",
+                            "仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm"),
+                            f"{a['id']}|{b['id']}")
+        for e in self.m.entities:
+            for d in e["state_dimensions"]:
+                states = d.get("states", [])
+                if len(states) != len(set(states)):
+                    r.error("J3", self._hint(
+                        f"{e['id']}.{d['dimension_name']}", "states 含重复值",
+                        "去重，或合并同义状态并在 note 说明"), e["id"])
+
+    def j04_first_occurrence_coverage(self):
+        """J4：每条事件的首现动作在其状态面有对应转换。"""
+        r = self.report
+        first = {}
+        for e in self.m._events.values():
+            key = (e["entity"], e["dimension"], e["action"])
+            first.setdefault(key, e["id"])
+        trans_actions = {(t["entity"], t["dimension"], t["action"])
+                         for t in self.m.transitions}
+        for key, eid in sorted(first.items()):
+            if key not in trans_actions:
+                r.error("J4", self._hint(
+                    eid, f"首现动作 {key[2]!r} 在 {key[0]}.{key[1]} 无转换",
+                    "补对应 add_trans，并 note 源自该事件"), eid)
+
+    def _j5_stateful_ops(self):
+        result = []
+        for e in self.m.entities:
+            actions = {t["action"] for t in self.m.transitions
+                       if t["entity"] == e["id"]}
+            for o in e["operations"]:
+                explicit_none = "无对应转换" in (o.get("note") or {}).get("comment", "")
+                if (o.get("category") == "crud" or o["name"] in actions) \
+                        and not explicit_none:
+                    result.append((e, o))
+        return result
+
+    def j05_op_transition_hooks(self):
+        """J5：状态迁移 op 至少有内联 linked_transitions 或 §3.3 登记。"""
+        linked = {(x["entity"], x["op"]) for x in self.m.op_links
+                  if x.get("transitions")}
+        for e, o in self._j5_stateful_ops():
+            if (e["id"], o["name"]) in linked or o.get("linked_transitions"):
+                continue
+            self.report.warn("J5", self._hint(
+                f"{e['id']}.{o['name']}",
+                "状态迁移 op 的 linked_transitions 与 link_op_transition 均为空",
+                "补 link_op_transition；确属属性操作则在 note.comment 写'无对应转换'及理由"),
+                o["name"])
+
+    def j06_orphan_trace(self):
+        """J6：零转换维度保留孤岛三要素。"""
+        by_dim = {(t["entity"], t["dimension"]) for t in self.m.transitions}
+        for e in self.m.entities:
+            for d in e["state_dimensions"]:
+                if (e["id"], d["dimension_name"]) in by_dim:
+                    continue
+                text = self._flatten(d.get("note")) or ""
+                has_section = any(k in text for k in ("回查", "章节", "§"))
+                has_statement = any(k in text for k in ("命中", "语句", "原文"))
+                has_reason = any(k in text for k in ("不立", "依据", "理由", "豁免"))
+                if not (has_section and has_statement and has_reason):
+                    self.report.warn("J6", self._hint(
+                        f"{e['id']}.{d['dimension_name']}",
+                        "孤岛维度 note 缺回查章节/命中语句/不立依据三要素",
+                        "补齐三要素，或回 §2 补事件/转换"), d["dimension_name"])
+
+    def j07_schema_compliance(self):
+        """J7：列表形态、词表调用/键、枚举和 source_ref 作用域。"""
+        r = self.report
+        count = self._j1_record("set_prohibition_config")
+        if count != 1:
+            r.error("J7", self._hint(
+                "prohibition_config", f"set_prohibition_config 调用 {count} 次",
+                "限调一次；增量动词走 add_action_verbs/add_prohibit_keywords"),
+                "set_prohibition_config")
+        cfg = self.m.prohibition_config or {}
+        if cfg and set(cfg) != {"action_verbs", "prohibit_keywords"}:
+            r.error("J7", self._hint(
+                "prohibition_config", f"config 键集非法: {sorted(cfg)}",
+                "仅保留 action_verbs 与 prohibit_keywords 两键"), "config")
+        from .schema import validate_output
+        for t in self.m.transitions:
+            for msg in validate_output("trans", t):
+                r.error("J7", self._hint(t["id"], msg, "按 schema 注册表补字段"))
+        for x in self.m.cross_entity:
+            for msg in validate_output("xc", x):
+                r.error("J7", self._hint(x["id"], msg, "按 schema 注册表补字段"))
+        for b in self.m.business_rules:
+            for msg in validate_output("br", b):
+                r.error("J7", self._hint(b["id"], msg, "按 schema 注册表补字段"))
+        for rel in self.m.structural_relations:
+            for msg in validate_output("structural", rel):
+                r.error("J7", self._hint(
+                    f"{rel['from']}→{rel['to']}", msg, "按 schema 注册表补字段"))
+        list_shapes = []
+        for e in self.m.entities:
+            ref = e["id"]
+            list_shapes += [("tags", e.get("tags"), ref),
+                            ("attributes", e.get("attributes"), ref),
+                            ("state_dimensions", e.get("state_dimensions"), ref),
+                            ("operations", e.get("operations"), ref)]
+            for d in e["state_dimensions"]:
+                dim_ref = f"{ref}.{d['dimension_name']}"
+                list_shapes += [("states", d.get("states"), dim_ref),
+                                ("terminal", d.get("terminal"), dim_ref),
+                                ("inferred", d.get("inferred"), dim_ref)]
+        for t in self.m.transitions:
+            list_shapes += [("preconditions", t.get("preconditions"), t["id"]),
+                            ("expected_results", t.get("expected_results"), t["id"]),
+                            ("traits", t.get("traits"), t["id"]),
+                            ("branch_values", t.get("branch_values"), t["id"])]
+        for d in self.m.branch_dimensions:
+            list_shapes += [("values", d.get("values"), d["dimension"]),
+                            ("branches", d.get("branches"), d["dimension"])]
+        for p in self.m.permissions:
+            list_shapes += [("operations", p.get("operations"), p.get("role", ""))]
+        for rel in self.m.transition_relations:
+            list_shapes += [("evidence_transitions",
+                             rel.get("evidence_transitions"),
+                             f"{rel['from']}→{rel['to']}")]
+        for name, val, ref in list_shapes:
+            if not isinstance(val, list):
+                r.error("J7", self._hint(
+                    ref, f"列表字段 {name} 未显式赋值为 []/list",
+                    "补空列表或改为列表"), ref)
+        scope = self.m.meta.get("document_scope") or ""
+        if scope:
+            for item in (self.m.events + self.m.transitions
+                         + self.m.invalid_transitions + self.m.cross_entity
+                         + self.m.business_rules):
+                if item.get("source_ref") and not self._source_ref_in_scope(
+                        item["source_ref"], scope):
+                    r.warn("J7", self._hint(
+                        item.get("id", "event"),
+                        f"source_ref {item['source_ref']!r} 未落在 document_scope",
+                        "改用 document_scope 内章节号，或扩展 document_scope"),
+                        item.get("id", ""))
+        for e in self.m.entities:
+            for o in e["operations"]:
+                if o.get("source_ref") and not self._source_ref_in_scope(
+                        o["source_ref"], scope):
+                    r.warn("J7", self._hint(
+                        f"{e['id']}.{o['name']}",
+                        f"source_ref {o['source_ref']!r} 未落在 document_scope",
+                        "改用 document_scope 内章节号，或扩展 document_scope"),
+                        f"{e['id']}.{o['name']}")
+
+    def _source_ref_in_scope(self, source_ref, scope):
+        m = re.match(r"\s*§?\s*(\d+(?:\.\d+)?)", str(source_ref))
+        if not m:
+            return str(source_ref) in str(scope)
+        ref = m.group(1)
+        for lo, hi in re.findall(
+                r"§?\s*(\d+(?:\.\d+)?)\s*[–—-]\s*§?\s*(\d+(?:\.\d+)?)", str(scope)):
+            try:
+                chapter = int(float(ref.split(".")[0]))
+                if int(float(lo)) <= chapter <= int(float(hi)):
+                    return True
+            except ValueError:
+                pass
+        for tok in re.findall(r"§?\s*(\d+(?:\.\d+)?)", str(scope)):
+            if ref == tok or ref.startswith(tok + "."):
+                return True
+        return False
+
+    def j08_pair_gate(self):
+        """J8：聚合/记录同动作时，聚合行须含记录实体 state_ref 门禁。"""
+        r = self.report
+        parents = {(x["from"], x["to"]) for x in self.m.structural_relations
+                   if x.get("relation_type") == "composition"
+                   and x.get("ownership_dimension") == "business_ownership"}
+        by_action = {}
+        for t in self.m.transitions:
+            by_action.setdefault(t["action"], []).append(t)
+        for action, ts in by_action.items():
+            for parent, child in parents:
+                aggregate = [t for t in ts if t["entity"] == parent]
+                records = [t for t in ts if t["entity"] == child]
+                if not aggregate or not records:
+                    continue
+                record_refs = {((p.get("ref") or {}).get("dimension"),
+                                (p.get("ref") or {}).get("state"))
+                               for t in records for p in t.get("preconditions", [])
+                               if p.get("type") == "state_ref"
+                               and (p.get("ref") or {}).get("entity") == child}
+                if not record_refs:
+                    continue
+                for t in aggregate:
+                    gated = any(
+                        p.get("type") == "state_ref"
+                        and (p.get("ref") or {}).get("entity") == child
+                        and ((p.get("ref") or {}).get("dimension"),
+                             (p.get("ref") or {}).get("state")) in record_refs
+                        for p in t.get("preconditions", []))
+                    if not gated:
+                        r.warn("J8", self._hint(
+                            t["id"],
+                            f"聚合/记录动作 {action!r} 的聚合行缺 {child} state_ref 门禁",
+                            "在聚合行前置补 state_ref(child,record_dimension,记录行前置值)"),
+                            t["id"])
+
+    def j09_companion_creation(self):
+        """J9：判 (b) 子实体创建须有父实体 state_ref；同动作共创建豁免。"""
+        r = self.report
+        comps = [x for x in self.m.structural_relations
+                 if x.get("relation_type") == "composition"
+                 and x.get("ownership_dimension") == "business_ownership"]
+        for rel in comps:
+            parent, child = rel["from"], rel["to"]
+            parent_actions = {t["action"] for t in self.m.transitions
+                              if t["entity"] == parent}
+            creates = [t for t in self.m.transitions
+                       if t["entity"] == child and t["from"] is None]
+            for t in creates:
+                note = self._flatten(t.get("note")) or ""
+                if "同动作共创建" in note or t["action"] in parent_actions:
+                    continue
+                if any(p.get("type") == "state_ref"
+                       and (p.get("ref") or {}).get("entity") == parent
+                       for p in t.get("preconditions", [])):
+                    continue
+                r.warn("J9", self._hint(
+                    t["id"],
+                    f"composition {parent}→{child} 的创建行缺父实体 state_ref "
+                    "且未自报同动作共创建",
+                    "补 state_ref(parent,...) 或在 note.comment 写'同动作共创建'及父行锚点"),
+                    t["id"])
+
+    def j10_multi_face_birth(self):
+        """J10：同动作同实体其他维度出生，须有创建行声明各面初始值。"""
+        r = self.report
+        groups = {}
+        for t in self.m.transitions:
+            if t["from"] is None:
+                groups.setdefault((t["entity"], t["action"]), []).append(t)
+        for (entity, action), ts in groups.items():
+            for i, a in enumerate(ts):
+                for b in ts[i + 1:]:
+                    if a["dimension"] == b["dimension"]:
+                        continue
+                    av, bv = set(a.get("branch_values") or []), \
+                        set(b.get("branch_values") or [])
+                    if av and bv and av.isdisjoint(bv):
+                        continue    # 属不同平行分支，不是同分支多面出生
+                    pattern = f"{b['dimension']}初始为{b['to']}"
+                    text = " ".join(a.get("expected_results", []))
+                    if pattern not in text:
+                        r.warn("J10", self._hint(
+                            a["id"],
+                            f"同动作建立 {entity}.{b['dimension']} 出生 {b['to']!r}，"
+                            f"expected_results 未声明「{pattern}」",
+                            "在该创建行 expected_results 追加对应初始值声明"), a["id"])
+
+    def j11_causal_uniqueness(self):
+        """J11：同 (frm,to) 只保留一条 add_causal；重复只能升级合并。"""
+        r = self.report
+        seen = set()
+        for rel in self.m.transition_relations:
+            key = (rel["from"], rel["to"])
+            if key in seen:
+                r.warn("J11", self._hint(
+                    f"因果 {key[0]}→{key[1]}", "同 (frm,to) 重复 add_causal",
+                    "合并到首条并升级 trigger_source/合并 evidence，不新增行"),
+                    f"{key[0]}|{key[1]}")
+            seen.add(key)
+
+    def j12_document_identity(self):
+        """J12：同 action 跨互斥分支组且 from 集不同，须 note.doc_identity。"""
+        r = self.report
+        groups = {}
+        for t in self.m.transitions:
+            if t.get("branch_values"):
+                groups.setdefault(t["action"], []).append(t)
+        for action, ts in groups.items():
+            for i, a in enumerate(ts):
+                for b in ts[i + 1:]:
+                    av, bv = set(a["branch_values"]), set(b["branch_values"])
+                    if av.isdisjoint(bv) and len({a["from"], b["from"]}) > 1:
+                        for t in (a, b):
+                            if not (t.get("note") or {}).get("doc_identity"):
+                                r.warn("J12", self._hint(
+                                    t["id"],
+                                    f"action {action!r} 跨互斥分支且 from 不同，缺 note.doc_identity",
+                                    "在 note 补本分支实义单据身份，并限定 expected_results"),
+                                    t["id"])
+
+    def j13_branch_ownership(self):
+        """J13：平行流程同维度多出生时，后续推进转换须声明 branch_values。"""
+        r = self.report
+        by_dim = {}
+        for t in self.m.transitions:
+            by_dim.setdefault((t["entity"], t["dimension"]), []).append(t)
+        for key, ts in by_dim.items():
+            creates = [t for t in ts if t["from"] is None]
+            owned = [set(t.get("branch_values") or []) for t in creates]
+            parallel = len(creates) > 1 and all(owned) and all(
+                owned[i].isdisjoint(owned[j])
+                for i in range(len(owned)) for j in range(i + 1, len(owned)))
+            if not parallel:
+                continue
+            for t in ts:
+                if t["from"] is not None and not t.get("branch_values"):
+                    r.warn("J13", self._hint(
+                        t["id"],
+                        f"平行流程 {key[0]}.{key[1]} 的推进转换未声明 branch_values",
+                        "按所属分支补 branch_values，避免另一分支相位链成环"), t["id"])
 
     # 1. 引用完整性
     def c01_reference_integrity(self):

@@ -120,6 +120,19 @@ def build_downgrade_feedback(report) -> list:
             })
     return items
 
+
+def build_contract_feedback(report) -> list:
+    """机制契约 J1-J13 的 warning 级违规 → glm5pr §5 回喂。
+
+    error 级已在 assemble 转 critical，由 build_feedback 生成；这里只处理
+    正常完成路径中不中断但仍须回喂修复的契约项。
+    """
+    return [{
+        "check": i.check,
+        "labels": sorted(set(_FEEDBACK_LABEL.findall(i.message))),
+        "expected": i.message,
+    } for i in report.warnings if i.check.startswith("J")]
+
 # Step5 enforcement 映射的确定性实现：enforcement 由 restrictive 派生——
 # restrictive=True→mandatory，否则 conditional。restrictive 是 LLM 显式给的
 # 拦截性标记（glm5pr :194 强制措辞定义，作者逐条判定），enforcement 是其
@@ -158,6 +171,7 @@ class DomainModel:
         self.permissions: list[dict] = []
         self._check_hooks = []          # 扩展点：项目自定义校验
         self._before_assemble = []      # 扩展点：组装前钩子
+        self.api_calls = {}             # J1：build() 内真实调用计数
         # ---- P1.5 挂载点 ----
         self.doc_text = None            # attach_document 挂载原文后启用 C15 与对账
         self.review_queue = []          # 对账产生的评审队列
@@ -178,6 +192,7 @@ class DomainModel:
                   "source_ref": esc(source_ref)}
         self._events[eid] = record      # 内部标签映射表（eid→记录）：F4/F10/F15 读取源
         self.events.append(record)      # 输出 payload（_build_output）
+        self._record_api("add_event")
         return self
 
     # ---------- Step 1 ----------
@@ -196,6 +211,7 @@ class DomainModel:
             "id": id, "name": name, "desc": esc(desc), "type": type,
             "tags": list(tags or []), "attributes": list(attributes or []),
             "state_dimensions": dims, "operations": list(operations or [])})
+        self._record_api("add_entity")
         return self
 
     # ---------- Step 2 ----------
@@ -212,6 +228,7 @@ class DomainModel:
             "cardinality": cardinality, "ownership_dimension": ownership_dimension,
             "desc": esc(desc), "confidence": confidence,
             "note": _esc_note(note)})
+        self._record_api("add_structural")
         return self
 
     # ---------- Step 3 ----------
@@ -228,12 +245,14 @@ class DomainModel:
             "dimension": dimension, "entity": entity, "values": list(values),
             "impact_scope": esc(impact_scope), "evidence": esc(evidence),
             "branches": escaped_branches, "coverage": {}})   # coverage 由 Step6 回填
+        self._record_api("add_branch_dimension")
         return self
 
     # ---------- Step 4 ----------
     def add_role(self, id, name, readonly=False):
         validate_llm("role", {"id": id, "name": name, "readonly": readonly})
         self.roles.append({"id": id, "name": name, "readonly": bool(readonly)})
+        self._record_api("add_role")
         return self
 
     def add_trans(self, tid, entity, dimension, frm, to, action, role,
@@ -255,6 +274,7 @@ class DomainModel:
              # P2 拆分层消费（有归属不展开变体），S0/S1 相位按归属分支链取值。
              "branch_values": [str(v) for v in (branch_values or [])]}
         self.transitions.append(t)
+        self._record_api("add_trans")
         return self
 
     def add_causal(self, frm, to, desc, trigger, trigger_source,
@@ -271,6 +291,7 @@ class DomainModel:
             "evidence_transitions": list(evidence_transitions or []),
             "rollback_propagation": bool(rollback_propagation),
             "confidence": confidence, "note": _esc_note(note)})
+        self._record_api("add_causal")
         return self
 
     # ---------- Step 5 ----------
@@ -280,6 +301,7 @@ class DomainModel:
         self.invalid_transitions.append({
             "id": iid, "entity": entity, "from": frm, "to": to,
             "reason": esc(reason), "source_ref": esc(source_ref)})
+        self._record_api("add_invalid")
         return self
 
     def add_xc(self, xid, source_entity, source_transition, source_state,
@@ -304,6 +326,7 @@ class DomainModel:
             "target_condition": target_condition, "desc": esc(desc),
             "xc_source": xc_source,
             "source_ref": esc(source_ref)})     # 输入契约：XC 无 note 字段
+        self._record_api("add_xc")
         return self
 
     def add_br(self, bid, category, desc, entities_involved, source_ref,
@@ -341,6 +364,7 @@ class DomainModel:
             "restrictive": bool(restrictive),
             "source_ref": esc(source_ref),
             "note": _esc_note(note), "branch_dimensions": dims})
+        self._record_api("add_br")
         return self
 
     def link_op_transition(self, entity, op, transitions, note=None):
@@ -354,9 +378,13 @@ class DomainModel:
         self.op_links.append({"entity": entity, "op": op,
                               "transitions": list(transitions),
                               "note": _esc_note(note)})
+        self._record_api("link_op_transition")
         return self
 
     # ---------- 扩展点 ----------
+    def _record_api(self, name: str):
+        self.api_calls[name] = self.api_calls.get(name, 0) + 1
+
     def add_permission(self, role: str, operations: list):
         """声明角色可执行的操作(role→operations)。
 
@@ -366,6 +394,7 @@ class DomainModel:
             m.add_permission("评审管理员", ["建立评审计划", "下发评审计划", ...])
         """
         validate_llm("permission", {"role": role, "operations": operations})
+        self._record_api("add_permission")
         self.permissions.append({"role": role, "operations": list(operations)})
         return self
 
@@ -383,6 +412,7 @@ class DomainModel:
             })
         """
         validate_llm("prohibition_config", config or {})
+        self._record_api("set_prohibition_config")
         self.prohibition_config = dict(config or {})
         return self
 
