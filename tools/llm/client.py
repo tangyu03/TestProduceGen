@@ -450,8 +450,10 @@ class LegacyTitleGeneratorWrapper:
             lines.append(f"  GIVEN: {g.get('target', '')} = {g.get('state', '')}{desc_str}")
         w = proc.get("when", {})
         if w:
-            actor = f" by {w.get('actor')}" if w.get("actor") else ""
-            lines.append(f"  WHEN: {w.get('target', '')} {w.get('event', '')}{actor}")
+            # 与 md 渲染一致：执行者前置作主语（"超级管理员启用标准库"）
+            actor = w.get("actor") or ""
+            actor_pre = "" if not actor or actor in w.get("event", "") else actor
+            lines.append(f"  WHEN: {actor_pre}{w.get('event', '')}")
         for t in proc.get("thens", []):
             lines.append(f"  THEN: {t.get('target', '')} {t.get('expectation', '')}")
         for h in proc.get("operation_hints", []):

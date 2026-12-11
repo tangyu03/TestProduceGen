@@ -133,9 +133,14 @@ def object_existence(cm: dict, state: dict, entity: str) -> dict | None:
             anchor = _anchor_creation(cm, state, parent)
     if anchor is None:
         return None
+    # v15 评审：创建变体必须与锚定创建产出同一 to_state——"对象已存在"
+    # 锚定在 anchor.to（如 E-XM 待开始）。同维 from=None 但 to 不同的转换
+    # （如 T-003 受理测量审核报名 → 报名中）是事件转换，不是创建变体；
+    # 全绑会让 CRUD 用例挂上"受理报名后项目才存在"的假前置（PROC-027）。
     same_dim = sorted(
         (t for t in creation_transitions(cm, obj_entity)
-         if t.get("dimension") == anchor.get("dimension")),
+         if t.get("dimension") == anchor.get("dimension")
+         and t.get("to") == anchor.get("to")),
         key=lambda t: t.get("id", ""),
     )
     return {

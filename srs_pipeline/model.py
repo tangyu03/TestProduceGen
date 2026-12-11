@@ -172,6 +172,7 @@ class DomainModel:
         self._check_hooks = []          # 扩展点：项目自定义校验
         self._before_assemble = []      # 扩展点：组装前钩子
         self.api_calls = {}             # J1：build() 内真实调用计数
+        self._dup_ids = []              # 写入期重复编号登记（J17 报告；写入期不抛错，避免中断 build）
         # ---- P1.5 挂载点 ----
         self.doc_text = None            # attach_document 挂载原文后启用 C15 与对账
         self.review_queue = []          # 对账产生的评审队列
@@ -190,6 +191,7 @@ class DomainModel:
                   "action": action, "actor": actor,
                   "precondition": precondition, "consequence": consequence,
                   "source_ref": esc(source_ref)}
+        self._check_dup("event", eid, self.events)
         self._events[eid] = record      # 内部标签映射表（eid→记录）：F4/F10/F15 读取源
         self.events.append(record)      # 输出 payload（_build_output）
         self._record_api("add_event")
@@ -207,6 +209,7 @@ class DomainModel:
                  "note": _esc_note(d.get("note")),   # 铁律4：状态维度 note 亦须转义
                  "inferred": list(d.get("inferred", []) or [])}
                 for d in (state_dimensions or [])]
+        self._check_dup("entity", id, self.entities)
         self.entities.append({
             "id": id, "name": name, "desc": esc(desc), "type": type,
             "tags": list(tags or []), "attributes": list(attributes or []),
@@ -251,6 +254,7 @@ class DomainModel:
     # ---------- Step 4 ----------
     def add_role(self, id, name, readonly=False):
         validate_llm("role", {"id": id, "name": name, "readonly": readonly})
+        self._check_dup("role", id, self.roles)
         self.roles.append({"id": id, "name": name, "readonly": bool(readonly)})
         self._record_api("add_role")
         return self
@@ -273,6 +277,7 @@ class DomainModel:
              # 分支归属（生命周期身份）：仅在哪些分支值下存在；空＝共享/非分支。
              # P2 拆分层消费（有归属不展开变体），S0/S1 相位按归属分支链取值。
              "branch_values": [str(v) for v in (branch_values or [])]}
+        self._check_dup("trans", tid, self.transitions)
         self.transitions.append(t)
         self._record_api("add_trans")
         return self
@@ -298,6 +303,7 @@ class DomainModel:
     def add_invalid(self, iid, entity, frm, to, reason, source_ref):
         validate_llm("invalid", {"iid": iid, "entity": entity, "frm": frm,
                                  "to": to, "reason": reason, "source_ref": source_ref})
+        self._check_dup("invalid", iid, self.invalid_transitions)
         self.invalid_transitions.append({
             "id": iid, "entity": entity, "from": frm, "to": to,
             "reason": esc(reason), "source_ref": esc(source_ref)})
@@ -318,6 +324,7 @@ class DomainModel:
                             "target_condition": target_condition,
                             "desc": desc, "source_ref": source_ref,
                             "xc_source": xc_source})
+        self._check_dup("xc", xid, self.cross_entity)
         self.cross_entity.append({
             "id": xid, "source_entity": source_entity,
             "source_transition": source_transition, "source_state": source_state,
@@ -356,6 +363,7 @@ class DomainModel:
         if isinstance(note, dict) and "branch_dimension" in note:
             note = {k: v for k, v in note.items()
                     if k != "branch_dimension"}
+        self._check_dup("br", bid, self.business_rules)
         self.business_rules.append({
             "id": bid, "category": category, "desc": esc(desc),
             "entities_involved": list(entities_involved),
@@ -384,6 +392,13 @@ class DomainModel:
     # ---------- 扩展点 ----------
     def _record_api(self, name: str):
         self.api_calls[name] = self.api_calls.get(name, 0) + 1
+
+    def _check_dup(self, kind: str, label, pool):
+        """写入期重复编号登记：局部标签重复时编号移交的映射表只保留末条，
+        引用会静默指向错误条目。这里不抛错（op() 的 fail-fast 仅限枚举类），
+        由 J17 统一报告。"""
+        if any(x.get("id") == label for x in pool):
+            self._dup_ids.append(f"{kind}:{label}")
 
     def add_permission(self, role: str, operations: list):
         """声明角色可执行的操作(role→operations)。
@@ -552,7 +567,16 @@ class DomainModel:
         P2 按 coverage 命中把 E-LAB 值（通过/退回修改）注进 E-TASK 转换。
         同名时按实体归属分流：转换实体 == BD 实体 者归本 BD；跨实体转换
         （无任何同名 BD 声明该实体，如 项目类型 影响 E-BMJL）才全收。
-        唯一名维度保持全量 name 匹配（跨实体分支合法用例不受影响）。"""
+        唯一名维度保持全量 name 匹配（跨实体分支合法用例不受影响）。
+
+        v15 评审⑤：business_rules 按「desc 是否引用分支值」分流——
+        挂标 ≠ 值条件。镜像同规 BR（条件是别的维度状态，desc 不含分支值，
+        仅因两分支章节镜像收录而挂标，如 BR-012/013 条件=项目状态）落
+        mirror_rules 供追溯；desc 含分支值才是取值触发的规则（BR-018
+        「退回修改时必须…」）。判据只看 desc：note 是作者文档（镜像说明
+        本身就会写分支值），desc 才是规则正文。S1 attribute_effect 值引用
+        门禁用同一判据双保险。C20 要求挂标非空承载，故镜像 BR 不摘标、
+        只在 coverage 层分流。"""
         name_hits = {}
         for d in self.branch_dimensions:
             name_hits.setdefault(d["dimension"], []).append(d["entity"])
@@ -568,13 +592,23 @@ class DomainModel:
                 if not collision or d["entity"] == t["entity"] \
                         or t["entity"] not in same_name_entities:
                     t_ids.append(t["id"])
+            vals = [x.get("value") for x in d.get("branches", []) if x.get("value")]
+            rules_for_bd, mirror_for_bd = [], []
+            for b in self.business_rules:
+                if name not in (b.get("branch_dimensions") or []):
+                    continue
+                desc = b.get("desc") or ""
+                if any(v and v in desc for v in vals):
+                    rules_for_bd.append(b["id"])
+                else:
+                    mirror_for_bd.append(b["id"])
             d["coverage"] = {
                 "transitions": t_ids,
                 "cross_entity": sorted({x["id"] for x in self.cross_entity
                                         if x["desc"].startswith(f"分支[{name}=")
                                         or x["source_transition"] in t_ids}),
-                "business_rules": [b["id"] for b in self.business_rules
-                                   if name in (b.get("branch_dimensions") or [])]}
+                "business_rules": rules_for_bd,
+                "mirror_rules": mirror_for_bd}
 
     def _backfill_semantic_branch_tt(self):
         """Step3.3 回填：branch target_transition 语义描述 → 精确 tid（确定性，无 LLM）。

@@ -70,16 +70,29 @@ def s4_multi_instance_node(state: AgentState) -> dict:
                 ve_dims.add(to["dimension"])
         ve_dim_count[ve_name] = len(ve_dims) if ve_dims else entity_dim_count.get(orig, 0)
 
-    # ── 5.1: Instance count formula: max(1, min(dim_count + 1, 5)) ──
+    # ── 5.1: Instance count policy ──
+    # F3 (2026-12-09): 实例数策略开关，读 coverage_model._context.instance_policy。
+    #   - "minimal"（默认）：全部实体 1 实例。历史公式 max(1, min(dim_count+1, 5))
+    #     源自 PT017 的真实域多重性（5/7/9 人组 × 里程碑），通用化后退化为纯
+    #     冗余放大器——实例副本 givens/when/thens 完全同文（仅 [实例 N] 标注
+    #     注入），DECISIONS ㉓ 已裁定 PT017 241 个多实例组"全部纯重复"，pt15
+    #     实测 328/543 条（60%）冗余，且标注注入使 V09 exact_duplicate 检查
+    #     失明。多记录/唯一性语义由违例专案（negative_test Type6）与批量操作
+    #     用例承载，不用同文副本伪造。
+    #   - "dim_plus_1"：恢复 5.1 历史公式——真实多重性域在 P1 数据显式声明。
     entity_instances: dict[str, int] = {}
+    _ctx_s4 = cm.get("_context", {}) if isinstance(cm, dict) else {}
+    _instance_policy = str(_ctx_s4.get("instance_policy", "minimal")).strip().lower() or "minimal"
 
     def _calc_base_instances(entity: str) -> int:
         """Calculate base instance count for an entity (without parent multiplication)."""
-        if entity in ves:
-            dc = ve_dim_count.get(entity, 0)
-        else:
-            dc = entity_dim_count.get(entity, 0)
-        return max(1, min(dc + 1, 5))
+        if _instance_policy == "dim_plus_1":
+            if entity in ves:
+                dc = ve_dim_count.get(entity, 0)
+            else:
+                dc = entity_dim_count.get(entity, 0)
+            return max(1, min(dc + 1, 5))
+        return 1  # minimal: 单实例，除非域数据声明 dim_plus_1
 
     # Fix-7: identify singleton entities — those with no state-machine dimensions
     # (e.g. E-LOG 系统日志, E-WEIGHT 打分权重配置, E-LEVEL 项目级别评判).
@@ -199,6 +212,7 @@ def s4_multi_instance_node(state: AgentState) -> dict:
             dim_count = ve_dim_count.get(entity, dim_count)
         s4["multi_reason"] = (
             f"entity={entity} dim_count={dim_count} instances={count}"
+            + f" policy={_instance_policy}"
             + (" [singleton]" if count == 1 and entity in singleton_entities else "")
         )
 

@@ -19,6 +19,7 @@ import warnings
 DEP_CONFIDENCE: dict[str, int] = {
     "transition_upstream": 5,
     "guard1_state_pred": 5,
+    "then_init_state_pred": 5,  # Fix G 回退: then 块 init 状态的生产者 (Guard 1 家族)
     "co_enabler": 4,
     "co_enabler_both_lateral": 4,
     "co_enabler_phase_inversion": 4,
@@ -28,6 +29,8 @@ DEP_CONFIDENCE: dict[str, int] = {
     "domain_precond": 3,
     "guard2_constraint_gate": 3,  # S3 注释声明为 no-op, 保留以兼容历史 origin
     "guard6_precond": 2,
+    "composition_container": 3,  # B2 容器创建边 (S3.B1 同动作共置)
+    "same_action_sibling": 3,  # B3 同动作兄弟序 (S3.B3, 不进保护通道)
     "weak_side_effect": 1,
 }
 

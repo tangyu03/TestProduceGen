@@ -247,7 +247,8 @@ def _build_state_pos(state_info: dict | None) -> dict:
     Position = explicit phase_mapping value (fallback: index in the states
     list). Handles both state_info layouts (dict and P2's list-of-dicts with
     `dimension_name`) via _normalize_dim_list. A transition whose `to`
-    position is <= its `from` position is a loop/back edge (s3 Guard 1).
+    position is strictly earlier than its `from` position is a loop/back edge
+    (s3 Guard 1; 等位相 pt == pf 是正向生产者, 见 _proc_is_back_edge).
     """
     pos: dict[tuple, dict] = {}
     for ent, info in (state_info or {}).items():
@@ -263,6 +264,139 @@ def _build_state_pos(state_info: dict | None) -> dict:
             if d:
                 pos[(ent, dim_name)] = d
     return pos
+
+
+def _longest_path_remap(pm: dict, edges: list[tuple[str, str]]) -> dict[str, int] | None:
+    """F1b: forward 边相位倒退时沿边做最长路径重导；无违例/不可重导返回 None。
+
+    松弛语义 (+1/边) 与 V08 的 BFS 派生同构 (STRICT_FORWARD: forward 必须
+    严格递增)。收敛失败 (forward 环) 返回 None 保持原值——宁可不修不写进
+    膨胀值。forward 不可达的状态 (仅经 backward/lateral 到达的回退态) 保持
+    P2 原值的相对位 (减去原映射最小值)。
+    """
+    states = set(pm)
+    inner = [(f, t) for f, t in edges if f in states and t in states]
+    if not inner:
+        return None
+    if all(int(pm[t]) >= int(pm[f]) for f, t in inner):
+        return None  # 已单调, 零扰动
+    pos: dict[str, int] = {s: 0 for s in states}
+    converged = False
+    for _ in range(len(states) + 1):
+        changed = False
+        for f, t in inner:
+            if pos[t] < pos[f] + 1:
+                pos[t] = pos[f] + 1
+                changed = True
+        if not changed:
+            converged = True
+            break
+    if not converged:
+        return None
+    base = min(int(v) for v in pm.values())
+    reached = {t for _, t in inner}
+    sources = {f for f, _ in inner}
+    for s in states:
+        # keeper 只保护"纯回退/侧挂目标"——无前向出边、forward 不可达的
+        # 终结态 (如 已还样/无需还样)，保持 P2 原值相对位。链头 (无前向
+        # 入边、有前向出边, 如 待核查) 不保护：必须留在松弛位 0，否则与
+        # 后继同相，forward 边失去严格递增 (V08 STRICT_FORWARD)。
+        if s not in reached and s not in sources:
+            pos[s] = max(pos.get(s, 0), int(pm[s]) - base)
+    return {s: int(p) for s, p in pos.items()}
+
+
+def _monotone_normalize_state_info(cm: dict, warnings: list[str]) -> None:
+    """F1b (2026-12-09): P2 显式相位映射的单调性守卫——违例时最长路径重导。
+
+    P2 写入 state_info 的 phase_mapping / phase_mapping_by_branch 此前被
+    spec-first 逐字采纳、无校验。当映射自身非单调 (forward 边相位倒退, 如
+    E-XM.样品状态 能力验证分支 待核查:2 > 已核查:1) 时:
+      - S3 Guard 1 (_proc_is_back_edge) 把 forward 边判成回退边剔除, 状态
+        生产者缺失 → 下游 given 悬空 (实测簇1: PROC-088/089 先于 093/094);
+      - V08 STRICT_FORWARD 对同一状态机报相位倒退 blocker。
+
+    在 S0 入口原地修正 _context.state_info——S3 state_pos、S0 spec-first
+    采纳、S1 相位查询共用同一份表, 单一修复点全链路生效。豁免语义与 V08
+    一致: direction ∈ {backward, lateral, resume, self} 跳过, `$` 动态目标
+    跳过; 分支映射只按归属分支的边 (+无分支共享边) 校验, 不串分支。
+    """
+    ctx = cm.get('_context') if isinstance(cm, dict) else None
+    state_info = (ctx or {}).get('state_info')
+    if not isinstance(state_info, dict) or not state_info:
+        return
+    tos = cm.get('transition_obligations', []) or []
+
+    by_ed: dict[tuple, list[dict]] = {}
+    for to in tos:
+        if isinstance(to, dict) and to.get('entity') and to.get('dimension'):
+            by_ed.setdefault((to['entity'], to['dimension']), []).append(to)
+
+    for (ent, dim), dim_tos in by_ed.items():
+        shared_fwd: list[tuple[str, str]] = []
+        fwd_by_branch: dict[str, list[tuple[str, str]]] = {}
+        for to in dim_tos:
+            f = str(to.get('from') or '').strip()
+            t = str(to.get('to') or '').strip()
+            if not f or not t or f == t or f.startswith('$') or t.startswith('$'):
+                continue
+            if str(to.get('direction') or 'forward').strip().lower() in (
+                    'backward', 'lateral', 'resume', 'self'):
+                continue
+            edge = (f, t)
+            bvs = to.get('branch_values') or []
+            if isinstance(bvs, list) and bvs:
+                for b in bvs:
+                    fwd_by_branch.setdefault(str(b), []).append(edge)
+            else:
+                shared_fwd.append(edge)
+
+        # 布局遍历: 全局 phase_mapping + 每分支 phase_mapping_by_branch,
+        # 拿原 dict 引用以便原地改写 (下游 _build_state_pos/_get_explicit_* 共享)。
+        info = state_info.get(ent)
+        if not isinstance(info, dict):
+            continue
+        dim_infos: list[dict] = []
+        d0 = info.get(dim)
+        if isinstance(d0, dict):
+            dim_infos.append(d0)
+        normalized = _normalize_dim_list(info.get('dimensions'))
+        if dim in normalized and normalized[dim] not in dim_infos:
+            dim_infos.append(normalized[dim])
+        legacy = info.get('dimensions')
+        if isinstance(legacy, dict) and isinstance(legacy.get(dim), dict) \
+                and legacy[dim] not in dim_infos:
+            dim_infos.append(legacy[dim])
+        for d in dim_infos:
+            slots: list[tuple[dict, str | None]] = []
+            pm = d.get('phase_mapping')
+            if isinstance(pm, dict) and pm:
+                slots.append((pm, None))
+            pmb = d.get('phase_mapping_by_branch')
+            if isinstance(pmb, dict):
+                for b, bpm in pmb.items():
+                    if isinstance(bpm, dict) and bpm:
+                        slots.append((bpm, str(b)))
+            for mapping, branch in slots:
+                edges = list(shared_fwd)
+                if branch is not None:
+                    edges += fwd_by_branch.get(branch, [])
+                else:
+                    for extra in fwd_by_branch.values():
+                        edges += extra
+                repaired = _longest_path_remap(mapping, edges)
+                if repaired is None:
+                    continue
+                where = f"{ent}.{dim}" + (f"[{branch}]" if branch else "")
+                before = {s: mapping[s] for s in sorted(mapping)}
+                mapping.clear()
+                mapping.update({s: repaired[s] for s in sorted(repaired)})
+                # 警告里的 repaired 同样按键序格式化——_longest_path_remap 的
+                # 返回 dict 插入序随内部集合迭代序漂移，值不变仅序漂移
+                repaired_view = {s: repaired[s] for s in sorted(repaired)}
+                warnings.append(
+                    f"S0 相位单调性重导: {where} forward 边相位倒退 "
+                    f"{before} → {repaired_view}")
 
 
 # Domain-constant maps (truly invariant across projects)
@@ -1458,37 +1592,107 @@ def _apply_gated_preconditions(
     已结束=6，待开始/报名中/进行中保持 0/1/2。
 
     返回 None = 无门禁（退回原逻辑）；否则返回该维度完整相位映射。
+
+    ── v15 评审 Fix A（2026-12-11）四修正 ──────────────────────────
+    根因：E-XM.样品状态 整条 +3（{待核查3,已核查4,...}），样品核查/发放/
+    参加者测试 (PROC-071~078) 全部落 P4 排到 编制结果报告 之后。
+
+    ① 回流目标态豁免：目标态 back-reachable（维内存在 rel[x]>rel[target]
+      的前向边 x→target，如 已发样→待核查 返样边）→ gate 整条剔除。回收
+      语义不是阶段推进——旧实现把 参加者测试(已发样→待核查, 前置 结果待
+      提交) 的 gate 以 delta=3 作用于全部态。
+    ② 入口门禁收紧：frm==entry_state 但 entry 态本身 back-reachable → 不再
+      视为入口门禁（回收态上的转换不是生命周期起点，真入口是 from=None，
+      如 缴费∅→待核查）。旧判据把 结果报告回收(待核查→已核查) 误判成入口
+      门禁 → 整条 +3。
+    ③ 全路线规则：阶段门禁钉目标态仅当该态**全部**前向入边路线都带主实体
+      状态门禁；混合路线（已核查 同时被 无门禁的 样品核查 与带门禁的 结果
+      报告回收 进入）→ 不钉——状态相位由最早可达路线决定。路线枚举含
+      from=None 创建路线（视为无门禁）。
+    ④ 门禁引用扩展：主实体**任意状态维度**（费用状态.待缴费 等）均计入，
+      不再限主维度——E-XM.样品状态 入口 缴费∅→待核查 前置 费用状态.待缴费
+      由此生效（+1 入口平移，待核查=1 与 已缴费=1 同相）。已核对 pt15 其余
+      实体（E-JFTZ/E-LAB/E-BZ/E-PJ）无主实体次维度引用，行为不变。
     """
+
     primary_entity = phase_table.get("primary_entity", "")
+    primary_dims = phase_table.get("state_to_phase", {}) or {}
     primary_dim = phase_table.get("primary_dimension", "")
-    primary_states = phase_table.get("state_to_phase", {}).get(primary_dim, {})
-    if not rel_phase_map or not primary_states:
+    if not rel_phase_map or not primary_dims:
         return None
     entity_tos = [t for t in tos if t.get("entity") == entity and t.get("dimension") == dim]
     entry_state = min(rel_phase_map, key=rel_phase_map.get)
+    rel_int = {s: int(p) for s, p in rel_phase_map.items()}
+
+    # Fix A① 前置：回流态判定——维内前向边 rel[x] > rel[t] ⇒ t 可从更晚
+    # 状态重新进入（回收/返样语义态）。
+    back_reachable: set[str] = set()
+    for to in entity_tos:
+        f = (to.get("from") or "").strip()
+        t = (to.get("to") or "").strip()
+        if not f or not t or f == t:
+            continue
+        pf = rel_int.get(f)
+        pt = rel_int.get(t)
+        if pf is None or pt is None:
+            continue
+        if pf > pt:
+            back_reachable.add(t)
+
+    def _gate_ref_phase(to_obj: dict) -> int | None:
+        """该转换前置中对主实体状态维度的引用相位（Fix A④：不限主维度；
+        多引用取 max——每个引用都是门禁，取最严者）。无 → None。"""
+        ref_phase = None
+        for prec in to_obj.get("preconditions", []) or []:
+            if isinstance(prec, dict) and prec.get("pattern") == "phase_anchor":
+                continue  # 单转换相位锚定，非整机门禁（与策略 0 同规则）
+            ref = prec.get("ref") if isinstance(prec, dict) else None
+            if isinstance(ref, dict) and ref.get("entity") == primary_entity \
+                    and ref.get("state"):
+                dim_map = primary_dims.get(ref.get("dimension") or "")
+                if dim_map and ref["state"] in dim_map:
+                    pv = dim_map[ref["state"]]
+                    ref_phase = pv if ref_phase is None else max(ref_phase, pv)
+        return ref_phase
+
+    # Fix A③ 前置：目标态的前向入边路线及其门禁相位（None=该路线无门禁）。
+    in_routes: dict[str, list[int | None]] = defaultdict(list)
+    for to in entity_tos:
+        f = (to.get("from") or "").strip()
+        t = (to.get("to") or "").strip()
+        if not t or f == t:
+            continue
+        if not f:
+            in_routes[t].append(None)  # from=None 创建路线：视为无门禁路线
+        else:
+            in_routes[t].append(_gate_ref_phase(to))
 
     # 每条门禁：入口门禁标记 + 目标态 + 位移量 delta = ref_phase + 1 - rel[目标态]。
     gates: list[tuple[bool, str, int]] = []
     for to in entity_tos:
-        ref_phase = None
-        for prec in to.get("preconditions", []) or []:
-            if isinstance(prec, dict) and prec.get("pattern") == "phase_anchor":
-                continue  # 单转换相位锚定，非整机门禁（与策略 0 同规则）
-            ref = prec.get("ref") if isinstance(prec, dict) else None
-            if (isinstance(ref, dict)
-                    and ref.get("entity") == primary_entity
-                    and ref.get("dimension") == primary_dim
-                    and ref.get("state") in primary_states):
-                pv = primary_states[ref["state"]]
-                ref_phase = pv if ref_phase is None else max(ref_phase, pv)
+        ref_phase = _gate_ref_phase(to)
         if ref_phase is None:
             continue
         target = (to.get("to") or "").strip()
-        if target not in rel_phase_map:
+        if target not in rel_int:
             continue
+        # Fix A②: 入口门禁收紧——entry 态可从更晚状态回流进入时，frm==entry
+        # 不再构成"生命周期起点"证据（真入口只认 from=None）。
         frm = (to.get("from") or "").strip()
-        is_entry = (not frm) or frm == entry_state
-        delta = (ref_phase + 1) - int(rel_phase_map.get(target, 0))
+        is_entry = (not frm) or (
+            frm == entry_state and entry_state not in back_reachable)
+        # Fix A①: 回流目标态豁免（回收语义，非阶段推进）——只作用于阶段门禁；
+        # 入口门禁（from=None）本身就是出生路线，目标态后来可回流不否定出生
+        # （缴费∅→待核查 的入口平移须存活，否则 样品状态 退回 rel 刻度）。
+        if not is_entry and target in back_reachable:
+            continue
+        if not is_entry:
+            # Fix A③: 全路线规则——任一无门禁前向路线可达 ⇒ 状态相位由最早
+            # 可达路线决定，该 gate 不钉。
+            routes = in_routes.get(target) or []
+            if any(rg is None for rg in routes):
+                continue
+        delta = (ref_phase + 1) - rel_int[target]
         gates.append((is_entry, target, delta))
     if not gates:
         return None
@@ -3286,6 +3490,45 @@ def _enforce_aggregate_gate_mirror(
     return warnings
 
 
+def _reconcile_phase_span(phase_table: dict, dep_map: dict | None, warnings: list) -> None:
+    """S0.3c: 相位跨度对齐（in-place 扩 phase_names/phase_count）。
+
+    依赖锚定（S0.4 派生 dep_state_phase_map）与聚合/记录镜像强制（S0.M）都可能
+    把相位推到主维度跨度之外——子实体生命周期长于主实体（如记录级 报告/证书已发布
+    锚定在 P7 而主实体 通知状态 只到 P5），镜像把聚合门禁抬到 子记录 from 相位+1
+    并级联本维度后续态。截断（clamp 到 phase_count-1）会让聚合门禁与记录里程碑
+    同相位，丢失镜像要保证的排序关系——扩相位而非截断。下游 phase_names[i] 查询
+    均带 f"P{i}" 越界兜底，扩展前后名字一致，纯元数据对齐，不改排序行为。
+    """
+    if not isinstance(phase_table, dict):
+        return
+
+    def _max_index(container) -> int:
+        best = -1
+        if isinstance(container, dict):
+            for v in container.values():
+                if isinstance(v, dict):
+                    best = max(best, _max_index(v))
+                elif isinstance(v, int) and not isinstance(v, bool):
+                    best = max(best, v)
+        return best
+
+    target = max(_max_index(phase_table.get('state_to_phase') or {}),
+                 _max_index(dep_map or {}))
+    count = phase_table.get('phase_count') or 0
+    if target + 1 <= count:
+        return
+    # phase_names 可能与 per-branch 视图共享 list 对象（dict(phase_table) 浅拷贝），
+    # 重建新 list 而非就地 append，避免多视图重复扩展。
+    names = list(phase_table.get('phase_names') or [])
+    names += [f'P{i}' for i in range(len(names), target + 1)]
+    phase_table['phase_names'] = names
+    phase_table['phase_count'] = target + 1
+    warnings.append(
+        f"S0.3c: phase span extended to {target + 1} "
+        f"(max state phase {target} exceeds primary-dimension span {count})")
+
+
 def _enforce_s0_invariants(
     primary: str,
     phase_table: dict,
@@ -3365,6 +3608,13 @@ def s0_topology_node(state: AgentState) -> dict:
     raw = cm_data.get('coverage_model')
     coverage_model = raw if raw is not None else cm_data
 
+    # F1b (2026-12-09): P2 显式相位映射单调性归一——在一切消费之前原地修正
+    # state_info。P2 的 phase_mapping[_by_branch] 曾被 spec-first 逐字采纳且
+    # 无校验, 分支视图自身非单调时 S3 Guard 1 把 forward 边判成回退边剔除
+    # (状态生产者缺失 → 下游 given 悬空), V08 STRICT_FORWARD 亦报 blocker。
+    # 归一后 S3 state_pos / S0 spec-first / S1 相位查询统一拿到单调刻度。
+    _monotone_normalize_state_info(coverage_model, warnings)
+
     # 协同角色（glm5pr §1.3 collaborative）归一化：role 为 list（多角色按审批顺序
     # 共同执行，如批量审核由技术主管/授权签字人/实验室负责人）时，取首个执行者
     # 作为 actor，完整列表保留进 note.collaborative_roles 供渲染/审计。
@@ -3414,7 +3664,11 @@ def s0_topology_node(state: AgentState) -> dict:
             result = asyncio.run(client.chat_json(S0_SYSTEM_PROMPT, user_msg))
         except Exception as e2:
             errors.append(f"S0 fallback also failed: {e2}")
-            return {"errors": errors, "warnings": warnings, "current_stage": "s0_failed"}
+            # coverage_model 在本节点入口已加载并完成 role 归一化——失败路径
+            # 也要带回 state（state 初始为 None，main.py 的 clause/transition/
+            # time-sensitive 索引构建都消费它；缺失会让下游拿 None 崩溃）。
+            return {"coverage_model": coverage_model,
+                    "errors": errors, "warnings": warnings, "current_stage": "s0_failed"}
 
     try:
         from models.schema import validate_engine_state
@@ -3430,6 +3684,8 @@ def s0_topology_node(state: AgentState) -> dict:
         errors.append(f"S0 invariant validation FAILED: {e}")
         warnings.append(f"S0 validation warning: {e}")
         return {
+            # 同上：失败路径也带回 coverage_model（已加载、已归一化）。
+            "coverage_model": coverage_model,
             "primary_entity": result.get("primary_entity"),
             "phase_table": result.get("phase_table"),
             "dep_state_phase_map": result.get("dep_state_phase_map", {}),
@@ -3632,6 +3888,14 @@ def _compute_s0_deterministic(cm: dict, warnings: list[str]) -> dict:
     warnings = _enforce_aggregate_gate_mirror(
         primary, phase_table.get('state_to_phase') or {}, dep_state_phase_map,
         tos, structural, state_info, warnings)
+
+    # S0.3c: 相位跨度对齐——镜像强制/依赖锚定可能把相位推到主维度跨度之外
+    # （截断会丢失镜像排序语义，见 _reconcile_phase_span）。全局与 per-branch
+    # 视图各自对齐；全局放镜像之后一次即可，per-branch 镜像的抬升经由共享的
+    # state_to_phase 内层 dict 已并入全局视图。
+    _reconcile_phase_span(phase_table, dep_state_phase_map, warnings)
+    for _b, _pt_b in phase_table_by_branch.items():
+        _reconcile_phase_span(_pt_b, dep_state_phase_map_by_branch.get(_b), warnings)
 
     # 排序修复 A 的相位对齐已迁至 S1 之后（s1_generation.
     # _align_same_action_phases_post_s1）——S0 阶段真实相位尚未派生完成

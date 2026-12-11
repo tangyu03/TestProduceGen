@@ -106,5 +106,10 @@ for r in range(START + n_new, START + n_existing):
     for c in src_cols:
         ws.cell(row=r, column=c).value = None
 
-wb.save(XLSX)
+try:
+    wb.save(XLSX)
+except PermissionError:
+    # Windows: Excel/WPS 打开 xlsx 时持有写锁, 保存必然 PermissionError
+    print(f"ERROR: 无法写入 {XLSX} — 文件可能正在 Excel/WPS 中打开, 请关闭后重试")
+    sys.exit(1)
 print(f'synced {n_new} rows (rows {START}..{START+n_new-1}); file total rows now {ws.max_row}')

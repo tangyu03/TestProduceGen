@@ -16,6 +16,7 @@ from typing import Optional
 
 # Import unified LLM client components (using direct import to avoid circular dependency)
 from tools.llm.task_types import TaskType
+from tools.llm.cache import CacheManager
 from prompts.title_prompt import TITLE_SYSTEM_PROMPT, TITLE_BATCH_SUFFIX
 
 
@@ -190,6 +191,13 @@ class TitleGenerator:
         # Use unified LLM client internally
         self._client = UnifiedLLMClient(TaskType.TITLE_GENERATION)
 
+        # LLM 边界可复现性（2026-12-12 评审）：generate_batch 走 _call_api 直连
+        # HTTP，此前完全绕过 UnifiedLLMClient 的 CacheManager——同输入两次运行
+        # 标题漂移 → proc 内容漂移 → temp_id 评审编号失效。在此咽喉点接上内容
+        # 寻址缓存（TITLE_GENERATION 对含 messages 的请求 dict 自动降级 GENERIC
+        # 策略 = 请求全文 sha256，见 cache._get_cache_key B-02 守卫）。
+        self._cache = CacheManager(task_type=TaskType.TITLE_GENERATION)
+
         # For backward compatibility, expose config attributes
         self._api_base = self._client.config.api_base
         self._api_key = self._client.config.api_key
@@ -209,8 +217,10 @@ class TitleGenerator:
             lines.append(f"  GIVEN: {g.get('target', '')} = {g.get('state', '')}{desc_str}")
         w = proc.get("when", {})
         if w:
-            actor = f" by {w.get('actor')}" if w.get("actor") else ""
-            lines.append(f"  WHEN: {w.get('target', '')} {w.get('event', '')}{actor}")
+            # 与 md 渲染一致：执行者前置作主语（"超级管理员启用标准库"）
+            actor = w.get("actor") or ""
+            actor_pre = "" if not actor or actor in w.get("event", "") else actor
+            lines.append(f"  WHEN: {actor_pre}{w.get('event', '')}")
         for t in proc.get("thens", []):
             lines.append(f"  THEN: {t.get('target', '')} {t.get('expectation', '')}")
         for h in proc.get("operation_hints", []):
@@ -223,22 +233,37 @@ class TitleGenerator:
 
         Returns the response text, or None on failure.
         Re-raises HTTP 429 errors so callers can implement adaptive backoff.
+
+        缓存语义：请求全文（messages+参数）sha256 内容寻址——同输入直接返回
+        缓存响应，未命中才发起 HTTP 并回写。提示词含全量 steps 文本，上游内容
+        不变则跨运行稳定命中。
         """
+        request = {
+            'model': self._model,
+            'messages': [
+                {'role': 'system', 'content': system_prompt},
+                {'role': 'user', 'content': user_message},
+            ],
+            'temperature': 0.3,
+            'max_tokens': max_tokens,
+        }
+        cached = self._cache.load(request)
+        if cached is not None:
+            return cached
         try:
             from tools.llm.http_utils import call_llm_api
             response = call_llm_api(
                 api_base=self._api_base,
                 api_key=self._api_key,
                 model=self._model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_message},
-                ],
+                messages=request['messages'],
                 temperature=0.3,
                 max_tokens=max_tokens,
                 timeout=90,
                 max_retries=1,  # Only retry once on 429, fail fast otherwise
             )
+            if response:
+                self._cache.save(request, response)
             return response
         except urllib.error.HTTPError as e:
             print(f"      [WARN] Title API call failed: HTTP Error {e.code}: {e.reason}")

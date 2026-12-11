@@ -105,6 +105,51 @@ def _resolve_entity_names(name_str, entity_name_map: dict | None = None) -> list
             for n in items if n.strip()]
 
 
+def _entity_zh(eo: dict, indices: dict) -> str:
+    """EO 实体的中文名：entity_name 字段 → entity_name_map 反查 → 实体 id。
+
+    用于生成器拼接自然语言句式（restatement Given 等）；id 直拼会在渲染层
+    被翻译，但 desc 内嵌中文名更稳（渲染替换依赖映射覆盖完整）。"""
+    zh = eo.get("entity_name") or ""
+    if zh:
+        return zh
+    id_to_zh = {v: k for k, v in (indices.get("entity_name_map") or {}).items()}
+    return id_to_zh.get(eo.get("entity", ""), eo.get("entity", ""))
+
+
+def _resolve_proc_actor(cm: dict, state, eo_role, entity_id: str,
+                        action: str = '', entity_name: str = '') -> str:
+    """Type3/6/7/8 用例的 when.actor 派生（2026-12-10，59/135 缺 actor 修复）。
+
+    Type1 在生成点直接消费 TO.role；EO/RO 侧此前无源——Type3/6 when 全空、
+    Type7/8 模板不传 actor。派生链：
+      1. EO 自带 role（P2 从 P1 op.note.role 透传，最精确的操作授权者）；
+      2. form_operator_roles 共享推导（context/entity_operators.py，与 V07
+         同源：permissions 表单角色 → 该实体 TO roles → ownership 父实体）；
+      3. 同实体 EO roles（组合/记录型实体如 缴费记录/信息发送记录 无 TO 无
+         permissions，但其 CRUD EO 的 P1 role 就是该实体数据的实际操作者）；
+      4. 仍为空 → 空串（V07 现仅查 Type1；不硬造「系统管理员」占位——
+         测试项/审核任务这类无任何角色数据源的实体保持诚实空缺）。
+    末段经 _get_role_name 归一（role_map 映射 + P1 role=system 权威短路），
+    与 Type1 用例的 actor 语义同一份逻辑。
+    """
+    role = eo_role
+    if not role:
+        try:
+            pick = form_operator_roles(cm, entity_id)
+        except Exception:
+            pick = []
+        role = pick[0] if pick else None
+    if not role:
+        for _eo in (cm.get("entity_obligations") or []):
+            if _eo.get("entity") == entity_id and _eo.get("role"):
+                role = _eo["role"]
+                break
+    if not role:
+        return ''
+    return _get_role_name(role, action, entity_name or entity_id, state)
+
+
 def _get_role_name(role_id: str | None, action: str = '', entity: str = '',
                    state: AgentState | None = None) -> str:
     """I21: Resolve role with LLM-classified human-decision fallback chain.
@@ -692,7 +737,12 @@ def _extract_branch_givens(
     # Fix-3: pre-compute the set of state-derived branch dimensions to skip
     tos_all = coverage_model.get("transition_obligations", [])
     state_derived_dims: set[str] = set()
+    # B-fix: 分支维度属主与转换属主可以不同（项目类型∈E-XM，报名审核 t08∈E-BMJL），
+    # Given target 须用维度属主实体，否则另一分支渲染按错实体查维度 → 分支不对称
+    bd_owner: dict[str, str] = {}
     for bd in coverage_model.get("_context", {}).get("branch_dimensions", []):
+        if bd.get("dimension"):
+            bd_owner.setdefault(bd["dimension"], bd.get("entity") or "")
         if _is_state_derived_branch_dimension(bd, tos_all):
             state_derived_dims.add(bd.get("dimension", ""))
 
@@ -703,8 +753,9 @@ def _extract_branch_givens(
         if dim in state_derived_dims:
             continue
         if dim and val and dim not in seen_dims:
+            owner = bd_owner.get(dim) or to_entity
             givens.append(_make_given(
-                target=f"{to_entity}.{dim}",
+                target=f"{owner}.{dim}",
                 state=val,
                 description=f"分支条件: {dim}={val}",
                 given_type="branch",
@@ -725,8 +776,9 @@ def _extract_branch_givens(
                 if dim_name in state_derived_dims:
                     continue
                 if dim_name and dim_value and dim_name not in seen_dims:
+                    owner = bd_owner.get(dim_name) or to_entity
                     givens.append(_make_given(
-                        target=f"{to_entity}.{dim_name}",
+                        target=f"{owner}.{dim_name}",
                         state=dim_value,
                         description=f"分支条件: {dim_name}={dim_value}",
                         given_type="branch",
@@ -795,6 +847,10 @@ def _compute_synth_branch_declarations(
         if dim and dim not in dim_value_order:
             dim_value_order[dim] = list(bd.get("values", []) or [])
 
+    # B-fix: 共享 TO 的分支声明同样用维度属主实体（非 TO 属主）
+    bd_owner = {bd.get("dimension"): (bd.get("entity") or "")
+                for bd in bds if bd.get("dimension")}
+
     def _ordered(dim: str, vals: set) -> list:
         order = dim_value_order.get(dim) or []
         known = [v for v in order if v in vals]
@@ -804,8 +860,9 @@ def _compute_synth_branch_declarations(
     def _attach(t: dict, dim: str, vals: set, kind: str) -> None:
         ordered = _ordered(dim, vals)
         state_str = "/".join(ordered)
+        owner = bd_owner.get(dim) or t.get("entity")
         t["_synth_branch_givens"] = [_make_given(
-            target=f"{t.get('entity')}.{dim}",
+            target=f"{owner}.{dim}",
             state=state_str,
             description=f"分支条件: {dim}={state_str}",
             given_type="branch",
@@ -1296,9 +1353,15 @@ def _resolve_phase_for_transition(entity: str, dimension: str, from_state: str,
     """
     if is_rollback and from_state:
         result = _resolve_phase(entity, dimension, from_state, state, branch_value=branch_value)
-        if result.get("phase", 0) > 0:
+        # miss 判定改 basis（2026-12-10）：旧守卫 phase > 0 把合法相位 0 当查询
+        # 失败回落 to-state——T-024(报名待审核→已撤销) from 态相位 0，回落到
+        # 被 S0 终端拉满的 已撤销 P5，撤销报名排到套件末尾。真 miss 的特征是
+        # basis 含 "fallback"（_resolve_phase 的各级兜底）或 phase=None
+        # （contextual）；命中（含 0）一律采用 from-state 锚。
+        _basis = str(result.get("basis") or "")
+        if result.get("phase") is not None and "fallback" not in _basis:
             base_phase = result["phase"]
-            base_basis = result["basis"]
+            base_basis = _basis
         else:
             result = _resolve_phase(entity, dimension, to_state, state, branch_value=branch_value)
             base_phase = result.get("phase", 0)
@@ -1675,7 +1738,12 @@ def _generate_type1(state: AgentState, indices: dict,
             # Base procedure
             # BDD: rollback edges use from_state's phase, forward edges use to_state's
             to_traits = to.get("risk_traits", []) or to.get("traits", []) or []
-            is_rollback = "rollback" in to_traits
+            # direction 兜底（2026-12-10）：P2 derive_direction 已把权威拓扑方向
+            # 落进 TO.direction（docstring 自述为 traits 关键字分类的治本替换），
+            # 但 P1 traits 不总含 rollback（实测 9 条 backward TO 中 T-018/020/
+            # 064/065 无此 trait）——只认 traits 会漏判，漏判的后退边错锚 to-state
+            # （T-018/020 锚到 待核查 P3 而非触发点 已发样 P5）。
+            is_rollback = "rollback" in to_traits or to.get("direction") == "backward"
             # P0 fix: pass preconditions so phase can be bumped to reflect
             # the latest business stage referenced by the procedure's
             # preconditions (e.g. PROC-061 refs E-EVAL.已确认 P7).
@@ -2104,46 +2172,12 @@ def _generate_type1(state: AgentState, indices: dict,
                 if has_branch:
                     continue
 
-            # --- rollback: embed as additional Then ---
-            # v29 #17 fix: only add "可回退" Then for TRUE rollback edges
-            # (action contains 退回/驳回/撤销/退款), not for forward audit
-            # transitions that merely HAVE the rollback trait.
-            #
-            # v28 behavior: any transition with "rollback" in risk_traits
-            # got a "状态可回退至前驱状态" Then. But T-011 (报名待审核→报名成功,
-            # action="审核报名通过") has rollback trait because it CAN be
-            # rolled back by T-013 (退回→待审核), yet T-011 itself is a
-            # FORWARD progression — saying "可回退" in its Then is confusing
-            # and semantically wrong (the forward transition doesn't roll back).
-            #
-            # v29: only add the "可回退" Then when the transition is a
-            # rollback action. Use TO.direction (derived by P2 from P1
-            # traits + state_order) instead of hardcoded keyword matching.
-            # direction == 'backward' means the transition goes back to
-            # an earlier state (rollback/regression).
-            #
-            # ── 隐性依赖说明 ──
-            # 这个判定有两个前置条件：
-            #   1. "rollback" in risk_traits — 来自 P1 的 traits 字段
-            #   2. to.get('direction') == 'backward' — 来自 P2 的 derive_direction
-            #
-            # 如果 P1 的 traits 漏标 rollback（如 T-006~T-009 归档回退只有
-            # time_sensitive 没有 rollback），条件 1 为 False，条件 2 不会被
-            # 求值。此时新旧代码行为等价（都不会加"可回退"Then）。
-            #
-            # 如果 P1 的 traits 标了 rollback 但 P2 的 direction 缺失或错误，
-            # 条件 2 会误判。这需要 P1 输出后用脚本校验 + LLM 判别确保
-            # traits 和 direction 都准确。
-            #
-            # 根本方案：P1 直出 direction 字段（必填 + 校验），P2 透传，
-            # S1 直接读 direction，不再依赖 traits 推导 direction。
-            _is_rollback_action = to.get('direction') == 'backward'
-            if "rollback" in risk_traits and _is_rollback_action:
-                thens.append(_make_then(
-                    target=loc,
-                    expectation="状态可回退至前驱状态",
-                    kind="behavior"
-                ))
+            # --- rollback: "状态可回退至前驱状态" Then 已删（2026-12-10）---
+            # 历史：v29 限定仅 true rollback 边追加此 Then（direction==backward
+            # 且 traits 含 rollback）。执行视角评审判其为噪音：回退用例的 Then
+            # 已有「状态流转：from→to」断言终态，本行语义（可回退）不可客观
+            # 判定、且与前驱用例（重提交转换）重复——删。如需恢复，从 git
+            # 历史取回 v29 版本块。
 
             # BDD: field_validation Thens are NO LONGER injected into Type1.
             # They are generated as independent Type9 procedures instead,
@@ -2154,6 +2188,16 @@ def _generate_type1(state: AgentState, indices: dict,
             phase_name = (phase_table["phase_names"][phase_val]
                           if phase_val < len(phase_table["phase_names"])
                           else f"P{phase_val}")
+
+            # C 修复（2026-12-10）：Type1 全量缺导航提示（85/135 用例无 hints
+            # 的主体），执行者需自行定位入口页面。页面名取 When target 首段
+            # （实体显示名），不发明新词；复合动作（P1 合并操作名含顿号/逗号，
+            # 如「参加者测试与结果提交，返样」）按分隔符拆为步骤行，顺序=书写序。
+            _nav_entity = str(loc).split(".")[0] if loc else str(te["entity"] or "")
+            _type1_hints = [f"导航至{_nav_entity}页面"]
+            _compound_steps = [s.strip() for s in re.split(r"[，,、]", str(clean_action)) if s.strip()]
+            if len(_compound_steps) > 1:
+                _type1_hints += [f"步骤{i}：{s}" for i, s in enumerate(_compound_steps, 1)]
 
             base_proc = {
                 "temp_id": f"PROC-T1-{_next_gen_seq()}",
@@ -2167,7 +2211,7 @@ def _generate_type1(state: AgentState, indices: dict,
                 "thens": thens,
                 # V06: 声明 time_control.mechanism(从时效语义推导);非时效为 None。
                 # 不再注入 human-readable 触发方式 hint 行（需求原文自陈触发语义）。
-                "operation_hints": [],
+                "operation_hints": _type1_hints,
                 "time_control": (
                     {"mechanism": _derive_time_mechanism(action), "status": "planned"}
                     if "time_sensitive" in risk_traits else None
@@ -2277,10 +2321,7 @@ def _generate_type1(state: AgentState, indices: dict,
                     # represents the acceptance path, not the rejection path —
                     # so it must never be reclassified as a negative branch.
                     "_positive_path_variant": True,
-                    "givens": pos_givens,
-                    "when": when,
-                    "thens": pos_thens,
-                    "operation_hints": [],
+                    "operation_hints": [f"导航至{str(loc).split('.')[0] if loc else te['entity']}页面"],
                     "time_control": (
                         {"mechanism": _derive_time_mechanism(action), "status": "planned"}
                         if "time_sensitive" in risk_traits else None
@@ -2451,10 +2492,7 @@ def _generate_type1(state: AgentState, indices: dict,
                     "dimension": dimension,
                     "obligation_type": ObligationType.TRANSITION,
                     "risk_trait": "audit_rejection",
-                    "givens": reject_givens,
-                    "when": reject_when,
-                    "thens": reject_thens,
-                    "operation_hints": [],
+                    "operation_hints": [f"导航至{str(loc).split('.')[0] if loc else te['entity']}页面"],
                     "gen_seq": _gen_seq_counter,
                     "post_state": f"{te['entity']}.{dimension}→{from_state}(驳回)",
                     "cascade_chain": None,
@@ -2499,8 +2537,8 @@ def _generate_type1(state: AgentState, indices: dict,
                     "givens": boundary_givens,
                     "when": boundary_when,
                     "thens": boundary_thens,
-                    # V06: boundary 主触发为 clock_injection（JSON 声明，无 hint 行）
-                    "operation_hints": [],
+                    # V06: boundary 主触发为 clock_injection；导航行保留（C 修复）
+                    "operation_hints": [f"导航至{str(loc).split('.')[0] if loc else te['entity']}页面"],
                     "time_control": {"mechanism": "clock_injection", "status": "planned"},
                     "gen_seq": _gen_seq_counter,
                     "post_state": f"{te['entity']}.{dimension}→{to_state}(时间边界)",
@@ -2541,8 +2579,8 @@ def _generate_type1(state: AgentState, indices: dict,
                     "givens": expired_givens,
                     "when": expired_when,
                     "thens": expired_thens,
-                    # V06: expired 主触发为 db_time_update（JSON 声明，无 hint 行）
-                    "operation_hints": [],
+                    # V06: expired 主触发为 db_time_update；导航行保留（C 修复）
+                    "operation_hints": [f"导航至{str(loc).split('.')[0] if loc else te['entity']}页面"],
                     "time_control": {"mechanism": "db_time_update", "status": "planned"},
                     "gen_seq": _gen_seq_counter,
                     "post_state": f"{te['entity']}.{dimension}→(过期未执行)",
@@ -2586,12 +2624,21 @@ def _type3_then_expectation(eo: dict, branch: dict, state: AgentState) -> tuple[
     return (f"{attr}显示为{val}", "state", [])
 
 
-def _generate_type3(state: AgentState, indices: dict) -> list[dict]:
+def _generate_type3(state: AgentState, indices: dict,
+                    transition_procs: list[dict] | None = None) -> list[dict]:
     """Generate Type3 (attribute_config) procedures — BDD style.
 
     For each attribute_config EO:
     - If a matching branch_dimension exists → one procedure per branch value
     - Otherwise → single procedure
+
+    v15 评审⑦ 宿主分流（host_mode 由 P2 属性宿主解析产出）：
+      creation_branch → 值在出生时定型（新建表单分支），不生成独立"修改X"
+        用例——UI 无该入口；改向命中 host_creation_tids 的 Type1 创建规程
+        注入 EO 覆盖（source_ids）与字段断言（创建后{attr}为{分支值}）。
+        无命中创建案时兜底走原独立生成，保 V10 覆盖一致性。
+      op → 独立用例，When.action 用宿主操作的真实动作（非合成"修改X"）。
+      缺失（旧 fixture）→ 保持原合成行为。
 
     BDD mapping:
       Old "导航配置入口" → operation_hint (NOT a Given)
@@ -2638,6 +2685,32 @@ def _generate_type3(state: AgentState, indices: dict) -> list[dict]:
         if (eo["entity"], attr) in non_editable_attrs:
             continue
 
+        # v15 评审⑦：宿主分流（见 docstring）
+        host_mode = eo.get("host_mode") or ""
+        if host_mode == "creation_branch":
+            host_tids = set(eo.get("host_creation_tids") or [])
+            host_procs = [p for p in (transition_procs or [])
+                          if p.get("obligation_type") == ObligationType.TRANSITION
+                          and set(p.get("source_ids") or []) & host_tids]
+            if host_procs:
+                for hp in host_procs:
+                    # 覆盖注入：EO 并入创建案 source_ids（V10 按 proc 源并集计数）
+                    if eo["id"] not in hp["source_ids"]:
+                        hp["source_ids"].append(eo["id"])
+                    # 字段断言：取该创建案分支 Given 的值（出生定型值）
+                    bvals = [g.get("state", "") for g in hp.get("givens") or []
+                             if g.get("given_type") == "branch" and g.get("state")]
+                    val = bvals[0] if bvals else "(初始)"
+                    hp["thens"].append(_make_then(
+                        target=f"{eo['entity']}.{attr}",
+                        expectation=f"创建后{attr}为{val}", kind="state",
+                    ))
+                continue
+            # 无命中创建案 → 兜底走原独立生成（保 V10 EO 覆盖）
+
+        # op 宿主：用真实操作名替代合成动作"修改X"
+        host_op = eo.get("host_op_name") or "" if host_mode == "op" else ""
+
         if bd:
             # Generate one procedure per branch value
             for branch in bd.get("branches", []):
@@ -2652,22 +2725,41 @@ def _generate_type3(state: AgentState, indices: dict) -> list[dict]:
 
                 val = branch['value']
                 exp, kind, br_refs = _type3_then_expectation(eo, branch, state)
+                # v15 评审①：配置属性非状态——旧占位伪状态（"{attr}为当前值"）
+                # 曾渲染成「验证项目 状态 = 项目类型为当前值」。改 restatement
+                # 句式（渲染层原样保留 desc）；state 置空使 S3 Guard 1 跳过
+                # （配置属性无状态可匹配），对象存在性前置由 Guard 7（Type3
+                # 已纳入）统一建边。
                 givens = [_make_given(
                     target=eo['entity'],
-                    state=f"{attr}为当前值",
-                    description=f"当前{attr}配置值",
+                    state="",
+                    description=f"{_entity_zh(eo, indices)}已存在，{attr}为当前配置值",
+                    given_type="restatement",
                 )]
+                if host_op:
+                    _action = host_op
+                    _event = f"经{host_op}维护{attr}（取值{val}）"
+                else:
+                    _action = f"修改{attr}为{val}"
+                    _event = f"{attr}配置变更为{val}事件"
                 when = _make_when(
                     target=eo['entity'],
-                    event=f"{attr}配置变更为{val}事件",
-                    action=f"修改{attr}为{val}",
+                    event=_event,
+                    # ② actor 覆盖（2026-12-10）：EO-ATC 无 op 级 role（属性
+                    # 非操作），直接走 form_operator_roles 共享推导
+                    actor=_resolve_proc_actor(
+                        state.get("coverage_model") or {}, state,
+                        eo.get("role"), eo['entity'],
+                        action=_action),
+                    action=_action,
                 )
                 thens = [_make_then(
                     target=f"{eo['entity']}.{attr}",
                     expectation=exp, kind=kind, br_refs=br_refs,
                 )]
                 # operation_hint carries the UI navigation detail
-                op_hints = [f"导航至{eo['entity']}配置入口"]
+                op_hints = ([f"通过「{host_op}」操作页面设置{attr}取值"] if host_op
+                            else [f"导航至{eo['entity']}配置入口"])
 
                 phase_val = phase_info.get("phase") or 0
                 phase_name = (phase_table["phase_names"][phase_val]
@@ -2687,7 +2779,10 @@ def _generate_type3(state: AgentState, indices: dict) -> list[dict]:
                     "gen_seq": _gen_seq_counter,
                     "post_state": f"{eo['entity']}.{attr}→{val}",
                     "cascade_chain": None,
-                    "embedded_brs": list(br_refs),
+                    # v15 评审③：embedded_brs 单写者——生成器不再预写（br_refs
+                    # 已挂在主 Then 上供追溯），统一由 _embed_brs append。
+                    # 旧双写致同一 BR 重复入册、宿主判定失效。
+                    "embedded_brs": [],
                     "_S2_fields": _make_S2_fields(
                         phase_val, phase_name, phase_info.get("basis", ""),
                         topo.get(eo["entity"], 0), 2, chain_depth,
@@ -2706,22 +2801,36 @@ def _generate_type3(state: AgentState, indices: dict) -> list[dict]:
             phase_basis = phase_res["basis"]
             dim_priority = _get_dimension_priority(eo["entity"], attr, state)
 
+            # v15 评审①：同分支路径——restatement 句式替代占位伪状态
             givens = [_make_given(
                 target=eo['entity'],
-                state=f"{attr}为当前值",
-                description=f"当前{attr}配置值",
+                state="",
+                description=f"{_entity_zh(eo, indices)}已存在，{attr}为当前配置值",
+                given_type="restatement",
             )]
+            if host_op:
+                _action = host_op
+                _event = f"经{host_op}维护{attr}"
+            else:
+                _action = f"修改{attr}"
+                _event = f"{attr}配置变更事件"
             when = _make_when(
                 target=eo['entity'],
-                event=f"{attr}配置变更事件",
-                action=f"修改{attr}",
+                event=_event,
+                # ② actor 覆盖（2026-12-10）：同上，共享推导兜底
+                actor=_resolve_proc_actor(
+                    state.get("coverage_model") or {}, state,
+                    eo.get("role"), eo['entity'],
+                    action=_action),
+                action=_action,
             )
             thens = [_make_then(
                 target=f"{eo['entity']}.{attr}",
                 expectation=f"{attr}显示为修改后的值",
                 kind="state",
             )]
-            op_hints = [f"导航至{eo['entity']}配置入口"]
+            op_hints = ([f"通过「{host_op}」操作页面设置{attr}取值"] if host_op
+                        else [f"导航至{eo['entity']}配置入口"])
 
             phase_name = (phase_table["phase_names"][phase]
                           if phase < len(phase_table["phase_names"]) else f"P{phase}")
@@ -2988,11 +3097,11 @@ def _align_same_action_phases_post_s1(
                     for g in (p.get('givens') or []))
                 if gated or anchor_basis in str(s2.get('phase_basis') or ''):
                     _set_phase(p, target, f'锚定传播 {ent}.{dim}.{to_s}')
-            # dep_map 条目同步（S2 contextual/诊断读取一致性）
-            try:
-                dep_map.setdefault(ent, {}).setdefault(dim, {})[to_s] = target
-            except AttributeError:
-                pass
+            # dep_map 回写已删（2026-12-10）：S0 派生+镜像强制后的 dep 表按
+            # 维度单调，对齐目标常低于机器内位置（E-XM.样品状态 已发样 5→1
+            # < 待核查 3），写回即产生机内倒退——V08 以该表为相位 oracle，
+            # forward 边整批误报。S2/S3/S4 均不读 dep 表（已 grep 证实），
+            # 对齐语义完整保留在 proc._S2_fields.phase（排序唯一消费点）。
 
     return aligned
 
@@ -3018,7 +3127,7 @@ def _creation_proc_phase(creation_to_ids: list | None, prior_procs: list | None)
 # 表单录入类 CRUD 动词（领域无关，引擎词汇，定位同 _GENERIC_CRUD_VERBS）。
 # 只有创建/编辑类操作面向表单录入 → 补"字段数据上下文"Given；删除/查询/确认
 # 等无表单，不补。业务特定动词不进此表（由 operation_category/操作名携带）。
-_FORM_ENTRY_CRUD_VERBS = ("新增", "创建", "编辑", "修改")
+_FORM_ENTRY_CRUD_VERBS = ("新增", "新建", "创建", "编辑", "修改")
 
 
 def _field_data_given(cm: dict, entity: str, eo: dict | None = None) -> dict | None:
@@ -3039,6 +3148,11 @@ def _field_data_given(cm: dict, entity: str, eo: dict | None = None) -> dict | N
     if isinstance(eo, dict) and eo.get('form_fields'):
         parts: list[str] = []
         for ff in eo['form_fields']:
+            # P1 数据约定是字符串清单（ps2.py 先例 "文件名称/文件/…"），字符串
+            # 视为"已含 desc 的完整条目"原样采用；dict 格式取 name+desc。
+            if isinstance(ff, str) and ff.strip():
+                parts.append(ff.strip())
+                continue
             if not isinstance(ff, dict) or not ff.get('name'):
                 continue
             desc = str(ff.get('desc', '') or '').strip()
@@ -3221,6 +3335,11 @@ def _generate_type5(state: AgentState, indices: dict, prior_procs: list | None =
                 when = _make_when(
                     target=ve_name,
                     event=_derive_business_event(op_name),
+                    # ② actor 覆盖（2026-12-10）：EO.role 透传 + 共享推导兜底
+                    actor=_resolve_proc_actor(
+                        state.get("coverage_model") or {}, state,
+                        eo.get("role"), ve.get("original_entity") or entity,
+                        action=f"执行{op_name}", entity_name=ve_name),
                     action=f"执行{op_name}",
                 )
                 thens = [_make_then(
@@ -3278,11 +3397,13 @@ def _generate_type5(state: AgentState, indices: dict, prior_procs: list | None =
             # Tier 2 领域前置: CRUD/查看义务作用于业务生命周期对象 (topology>0)
             # 时, Given 声明"对象实例须已存在"(锚定创建转换 to_state), 相位
             # 不得早于对象创建相位。管理类实体 (topology 0) 不派生 → 保持 "=存在"。
-            # D18: 创建类 op（新增/创建）跳过 object_existence 锚——对象在本
+            # D18: 创建类 op（新增/新建/创建）跳过 object_existence 锚——对象在本
             # 操作中诞生，"{实体}已存在，处于{创建态}"是语义反义占位（v13
             # PROC-034 误连 PROC-017/033/031 的根因）。givens[0] 落「操作入口
             # 可用」，相位不被创建锚推高（新增项目=准备阶段 P0）。
-            _is_creation_op = op_name.startswith(("新增", "创建"))
+            # pt15 补"新建"：E-XM 的创建 op 命名"新建项目"，此前漏判被锚上
+            # "对象已存在"假前置（PROC-025 语义反义 given）。
+            _is_creation_op = op_name.startswith(("新增", "新建", "创建"))
             dp_ref = (None if _is_creation_op
                       else object_existence(state["coverage_model"], state, entity))
             if dp_ref:
@@ -3320,6 +3441,11 @@ def _generate_type5(state: AgentState, indices: dict, prior_procs: list | None =
             when = _make_when(
                 target=entity,
                 event=_derive_business_event(op_name),
+                # ② actor 覆盖（2026-12-10）：同 VE 分支，EO.role 优先
+                actor=_resolve_proc_actor(
+                    state.get("coverage_model") or {}, state,
+                    eo.get("role"), eo.get("entity") or entity,
+                    action=f"执行{op_name}", entity_name=entity_name),
                 action=f"执行{op_name}",
             )
             thens = [_make_then(
@@ -3448,6 +3574,13 @@ def _generate_type6(state: AgentState, indices: dict) -> list[dict]:
             "when": _make_when(
                 target=entity,
                 event=f"尝试{ro.get('from', '')}→{ro.get('to', '')}转换事件",
+                # ② actor 覆盖（2026-12-10）：RO-IT 无 role 字段（P2 未从同
+                # (entity,from,to) TO 抄送），走共享推导；本模型 RO-IT=0，为
+                # 将来模型留全路径
+                actor=_resolve_proc_actor(
+                    state.get("coverage_model") or {}, state,
+                    ro.get("role"), entity,
+                    action=f"尝试执行从\"{ro.get('from', '')}\"到\"{ro.get('to', '')}\"的操作"),
                 action=f"尝试执行从\"{ro.get('from', '')}\"到\"{ro.get('to', '')}\"的操作",
             ),
             "thens": [
@@ -3462,7 +3595,8 @@ def _generate_type6(state: AgentState, indices: dict) -> list[dict]:
                     kind="state",
                 ),
             ],
-            "operation_hints": [],
+            # C 修复（2026-12-10）：负向转换用例补导航
+            "operation_hints": [f"导航至{entity}页面"],
             "gen_seq": _gen_seq_counter,
             "post_state": f"{entity}→(操作被阻止)",
             "cascade_chain": None,
@@ -3557,6 +3691,51 @@ def _verb_matches_op(verb: str, op_name: str) -> bool:
     return v in op
 
 
+# ---------------------------------------------------------------------------
+# state_gate（v15 评审）：状态门禁可用性规则的识别与宿主定位
+# ---------------------------------------------------------------------------
+
+def _extract_state_gate(desc: str, entity_id: str, cm: dict) -> dict | None:
+    """从 BR 描述中提取对该实体状态梯上状态词的引用。
+
+    返回 {"state": 状态词, "negated": bool}；未命中或命中多个不同状态词
+    （歧义）返回 None——保守落给后续类别。否定形态：未X（X 形如 已Y 时
+    也认 未Y）、非X、不处于X、≠X。"""
+    info = ((cm.get("_context", {}) or {}).get("state_info", {}) or {})
+    hits: dict[str, bool] = {}
+    for d in ((info.get(entity_id) or {}).get("dimensions") or []):
+        for st in (d.get("states") or []):
+            st = str(st)
+            if not st or len(st) < 2:
+                continue
+            if st in desc:
+                hits[st] = False
+            elif st.startswith("已") and f"未{st[1:]}" in desc:
+                hits[st] = True
+            elif (f"非{st}" in desc or f"不处于{st}" in desc
+                  or f"≠{st}" in desc):
+                hits[st] = True
+    if not hits or len(hits) > 1:
+        return None
+    st, neg = next(iter(hits.items()))
+    return {"state": st, "negated": neg}
+
+
+def _earliest_other_state(state_word: str, entity_id: str, cm: dict) -> str | None:
+    """返回包含 state_word 的维度上（有序状态梯）最早的另一状态。
+
+    用于"规则条件不成立"的对照宿主定位；该维度只有 state_word 一个状态时
+    返回 None。多维度同含该状态词时取第一个命中维度（保守）。"""
+    info = ((cm.get("_context", {}) or {}).get("state_info", {}) or {})
+    for d in ((info.get(entity_id) or {}).get("dimensions") or []):
+        states = [str(s) for s in (d.get("states") or []) if s]
+        if state_word in states:
+            for s in states:
+                if s != state_word:
+                    return s
+    return None
+
+
 def _classify_business_rules(state: AgentState, indices: dict) -> list[dict]:
     """S1.8.1: Classify BRs with full degradation chain.
 
@@ -3585,10 +3764,21 @@ def _classify_business_rules(state: AgentState, indices: dict) -> list[dict]:
 
         candidates = []
 
-        # 1. attribute_effect
+        # 1. attribute_effect — 值引用门禁（v15 评审）：attribute_effect 是
+        # 分类链上唯一无语义门的类别（优先级 1 且只查 coverage 归属名册），
+        # P1 Step6 回填只按名字归属，镜像同规 BR（条件是别的维度状态，文本
+        # 只因章节镜像出现在分支模块，如 BR-012/013 条件=项目状态）会被污染
+        # 进语义无关宿主——与 negative_test Fix 4 同教训。门禁：desc 须引用
+        # 该维度的分支值之一；无 values 声明（无法判定）时保持宽松。
         for bd in bds:
             cov = bd.get("coverage", {})
             if cov and br_id in cov.get("business_rules", []):
+                bd_values = bd.get("values") or []
+                if bd_values and not any(str(v) in desc for v in bd_values):
+                    warnings.append(
+                        f"BR {br_id}: attribute_effect 门禁拦截——desc 未引用 "
+                        f"{bd['entity']}.{bd['dimension']} 分支值，落给后续类别")
+                    continue
                 cfg_eos = [eo for eo in eo_by_type.get("attribute_config", [])
                            if eo["entity"] == bd["entity"] and eo.get("attribute_name") == bd["dimension"]]
                 if cfg_eos:
@@ -3597,6 +3787,33 @@ def _classify_business_rules(state: AgentState, indices: dict) -> list[dict]:
                         "host_eo_ids": [eo["id"] for eo in cfg_eos], "bd": bd,
                         "priority": 1
                     })
+
+        # 1.5 state_gate — 状态门禁可用性规则（v15 评审新增）：BR 条件引用
+        # 本实体状态梯上的状态词（如「已结束…提供文件整理按钮」/「未结束…
+        # 可消息发送」）。这类规则的断言时机由状态生产者保证：正/负原子分别
+        # 嵌入触发状态成立/不成立的生产者宿主（见 _embed_brs state_gate 分支）。
+        _sg_entity = constrained if (constrained and constrained in br_entities) \
+            else (br_entities[0] if br_entities else "")
+        if _sg_entity:
+            _sg_hit = _extract_state_gate(desc, _sg_entity, cm)
+            if _sg_hit:
+                _sg_st, _sg_neg = _sg_hit["state"], _sg_hit["negated"]
+                _sg_alt = _earliest_other_state(_sg_st, _sg_entity, cm)
+                if _sg_alt:
+                    _pos_st = _sg_st if not _sg_neg else _sg_alt
+                    _neg_st = _sg_alt if not _sg_neg else _sg_st
+                    # 两类宿主的状态生产者（TO）都须存在，否则降级（保守）
+                    _pos_has = any(t for t in tos if t.get("entity") == _sg_entity
+                                   and t.get("to") == _pos_st)
+                    _neg_has = any(t for t in tos if t.get("entity") == _sg_entity
+                                   and t.get("to") == _neg_st)
+                    if _pos_has and _neg_has:
+                        candidates.append({
+                            "category": "state_gate", "host_proc_type": 1,
+                            "state_word": _sg_st, "negated": _sg_neg,
+                            "pos_state": _pos_st, "neg_state": _neg_st,
+                            "priority": 1
+                        })
 
         # 2. transition_constraint
         if re.search(r'需先.*后|才可|必须.*后', desc) and len(br_entities) >= 2:
@@ -3618,6 +3835,15 @@ def _classify_business_rules(state: AgentState, indices: dict) -> list[dict]:
         # BDD: crud_ops read from coverage_model._context (configurable)
         cm_ctx = cm.get("_context", {})
         crud_ops = set(cm_ctx.get("crud_ops", []))
+        # F2-C (2026-12-09): P1 禁止词直通 negative_test。prohibition_config
+        # .prohibit_keywords 是 P1 逐字锚定原文的限制性语句片段（不能同时为空/
+        # 不能为大于/不能查看和修改/才可以被选定/不可恢复…），命中 = 字段级
+        # 禁止语义：走 crud_constraint 只会沦为宿主 proc 的断言 then
+        # （_embed_brs 吸收，无违例执行用例；且 next() 首匹配曾把 BR-006 错挂
+        # 到样品发放）。跳过 crud 候选，由 negative_test（Type6 PROC-T6BR
+        # 违例专案）接住——BR-009→PROC-125 是既成先例。
+        _prohibit_kws = ((cm_ctx.get("prohibition_config") or {}).get("prohibit_keywords") or [])
+        _prohibit_hit = any(str(kw) in desc for kw in _prohibit_kws)
         # Operation-level matching: the BR's constrained verb must overlap a
         # CRUD EO's operation_name. The old heuristic only checked that SOME
         # CRUD EO existed on the entity, so every "实体+状态" BR got embedded
@@ -3638,7 +3864,7 @@ def _classify_business_rules(state: AgentState, indices: dict) -> list[dict]:
                 any(_verb_matches_op(v, eo.get("operation_name", "")) for v in br_verbs)
                 for eo in crud_eos))
         has_state = bool(re.search(r'状态|才可|不可|不允许|不能|只有|需先', desc))
-        if has_crud and has_state:
+        if has_crud and has_state and not _prohibit_hit:
             # Prefer the CRUD EO whose operation verb matches the BR's verbs.
             matching_eo = next((eo for eo in crud_eos
                                 if any(_verb_matches_op(v, eo.get("operation_name", ""))
@@ -3653,8 +3879,9 @@ def _classify_business_rules(state: AgentState, indices: dict) -> list[dict]:
                     "priority": 3
                 })
 
-        # 4. negative_test
-        if re.search(r'不可.*选择|不可.*删除|不可.*修改|不可.*操作|不可.*发布|不允许.*删除|不允许.*操作|不能.*删除|不能.*混合', desc):
+        # 4. negative_test — F2-C: prohibit_keywords 命中的 BR 直通本分支
+        # （词表是 P1 逐字锚定的原文片段，比正则启发式更准）
+        if _prohibit_hit or re.search(r'不可.*选择|不可.*删除|不可.*修改|不可.*操作|不可.*发布|不允许.*删除|不允许.*操作|不能.*删除|不能.*混合', desc):
             its = ro_by_type.get("invalid_transition", [])
             if constrained and constrained in br_entities:
                 matching_it = next((ro for ro in its if ro["entity"] == constrained), None)
@@ -3694,6 +3921,12 @@ def _classify_business_rules(state: AgentState, indices: dict) -> list[dict]:
             # it intentionally generates no procedure (host_proc_type=0).
             # Treat it as "chosen" immediately without host check.
             if cand.get("category") == "causal_constraint":
+                chosen = cand
+                break
+            # v15 评审: state_gate 的宿主是"状态生产者 proc"，分类层已用 TO
+            # 生产者存在性校验（pos/neg 两态都须有 → 转换），无 host_*_id 字段
+            # 可查——不走 has_host 降级，直接选定（嵌入层兜底告警）。
+            if cand.get("category") == "state_gate":
                 chosen = cand
                 break
             has_host = (
@@ -3762,6 +3995,50 @@ _BR_DECOMPOSE_PROMPT = """你是一个业务规则拆解器。将复合业务规
 只输出 JSONL，不要额外说明。"""
 
 
+# ── LLM 持久缓存（2026-12-12 评审）：同输入→同输出可复现不变量 ─────────────
+# S1 有两处 LLM 批调用（BR 拆解 / 动作人工决策分类），temperature=0.1 仍有
+# 采样方差 + 服务端波动：两次运行 125 proc 中 ~50 个 ID 级内容漂移，导致
+# temp_id 不稳定（评审用 PROC-N 编号跨运行失效）。其余管线阶段全部确定性，
+# 唯 LLM 边界违反可复现性——修法是内容寻址持久缓存：逐条命中直接取缓存，
+# 仅新增动作/BR 进入批调用，响应回写缓存。缓存键=输入文本本身（动作文本 /
+# BR id+描述），与项目无关、跨运行跨项目稳定。
+
+
+def os_path_dirname(p: str) -> str:
+    import os as _os
+    return _os.path.dirname(p)
+
+
+def os_path_join(*parts: str) -> str:
+    import os as _os
+    return _os.path.join(*parts)
+
+
+_LLM_CACHE_PATH = os_path_join(
+    os_path_dirname(__file__), '..', 'cache', 's1_llm_cache.json')
+
+
+def _llm_cache_load() -> dict:
+    try:
+        with open(_LLM_CACHE_PATH, encoding='utf-8') as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+    except Exception:
+        pass
+    return {}
+
+
+def _llm_cache_save(cache: dict) -> None:
+    try:
+        import os as _os
+        _os.makedirs(os_path_dirname(_LLM_CACHE_PATH), exist_ok=True)
+        with open(_LLM_CACHE_PATH, 'w', encoding='utf-8') as f:
+            json.dump(cache, f, ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+
 def _decompose_brs_via_llm(brs: list[dict]) -> dict[str, list[tuple[str, str]]]:
     """Decompose BR descriptions into atomic assertions via LLM.
 
@@ -3781,7 +4058,7 @@ def _decompose_brs_via_llm(brs: list[dict]) -> dict[str, list[tuple[str, str]]]:
     api_key = _os.environ.get('LLM_API_KEY', '')
     model = _os.environ.get('LLM_BR_DECOMPOSE_MODEL', 'glm-4-flash')
     if not api_key:
-        cfg_path = _os.path.join(_os.path.dirname(__file__), '..', 'config.json')
+        cfg_path = os_path_join(os_path_dirname(__file__), '..', 'config.json')
         try:
             import json as _json
             with open(cfg_path) as f:
@@ -3792,9 +4069,29 @@ def _decompose_brs_via_llm(brs: list[dict]) -> dict[str, list[tuple[str, str]]]:
             model = llm_cfg.get('br_decompose_model', model)
         except Exception:
             pass
+
+    def _bkey(br: dict) -> str:
+        return f"{br.get('constraint_id', br.get('id', ''))}::{br.get('description', '')}"
+
+    # 逐条缓存命中：只有未缓存 BR 进入批调用
+    disk = _llm_cache_load()
+    br_cache = disk.get('br_decompose') or {}
+    result: dict[str, list[tuple[str, str]]] = {}
+    missing: list[dict] = []
+    for br in brs:
+        bid = br.get('constraint_id', br.get('id', f'BR-x'))
+        cached = br_cache.get(_bkey(br))
+        if cached:
+            result[bid] = [tuple(x) for x in cached]
+        else:
+            missing.append(br)
+    if not missing:
+        print(f'      [BR-DECOMPOSE] {len(result)}/{len(brs)} BRs served from llm_cache')
+        return result
+    brs = missing
     if not api_key:
         print('      [BR-DECOMPOSE] LLM_API_KEY not set — skipping BR decomposition')
-        return {}
+        return result
 
     # Build user prompt
     lines = ["请拆解以下业务规则：", ""]
@@ -3832,7 +4129,7 @@ def _decompose_brs_via_llm(brs: list[dict]) -> dict[str, list[tuple[str, str]]]:
         return {}
 
     # Parse JSONL response
-    result: dict[str, list[tuple[str, str]]] = {}
+    fresh: dict[str, list[tuple[str, str]]] = {}
     for line in raw.split('\n'):
         line = line.strip()
         if not line or line.startswith('```'):
@@ -3845,15 +4142,25 @@ def _decompose_brs_via_llm(brs: list[dict]) -> dict[str, list[tuple[str, str]]]:
                 if isinstance(atoms, list) and atoms:
                     # Assign sub-labels (a, b, c, ...)
                     if len(atoms) == 1:
-                        result[bid] = [(bid, atoms[0])]
+                        fresh[bid] = [(bid, atoms[0])]
                     else:
-                        result[bid] = [
+                        fresh[bid] = [
                             (f"{bid}{chr(ord('a') + i)}", a)
                             for i, a in enumerate(atoms)
                         ]
         except _json.JSONDecodeError:
             continue
-    print(f'      [BR-DECOMPOSE] Decomposed {len(result)}/{len(brs)} BRs')
+    # 回写持久缓存：按内容键（id+描述）存原子，读回时按 bid 展开
+    for br in brs:
+        bid = br.get('constraint_id', br.get('id', ''))
+        if bid in fresh:
+            br_cache[_bkey(br)] = [list(x) for x in fresh[bid]]
+    if br_cache:
+        disk['br_decompose'] = br_cache
+        _llm_cache_save(disk)
+    result.update(fresh)
+    print(f'      [BR-DECOMPOSE] Decomposed {len(fresh)}/{len(brs)} BRs '
+          f'({len(result)} total incl. cache)')
     return result
 
 
@@ -4049,6 +4356,11 @@ def _generate_type7_standalone(br_classifications: list[dict], state: AgentState
             when = _make_when(
                 target=primary_br_entity,
                 event=f"尝试执行被规则禁止的{neg_op}操作",
+                # ② actor 覆盖（2026-12-10）：RO 无操作级 role，走共享推导
+                actor=_resolve_proc_actor(
+                    state.get("coverage_model") or {}, state,
+                    None, primary_br_entity,
+                    action=f"尝试执行{neg_op}操作"),
                 action=f"尝试执行{neg_op}操作",
             )
             thens = _build_negative_test_thens(
@@ -4063,6 +4375,11 @@ def _generate_type7_standalone(br_classifications: list[dict], state: AgentState
             when = _make_when(
                 target=primary_br_entity,
                 event=f"按规则\"{br_desc}\"执行操作事件",
+                # ② actor 覆盖（2026-12-10）：同上
+                actor=_resolve_proc_actor(
+                    state.get("coverage_model") or {}, state,
+                    None, primary_br_entity,
+                    action=f"按规则\"{br_desc}\"执行操作"),
                 action=f"按规则\"{br_desc}\"执行操作",
             )
             thens: list[dict] = []
@@ -4117,7 +4434,29 @@ def _generate_type7_standalone(br_classifications: list[dict], state: AgentState
         # V06: 时限/超时/timing BR 注入触发方式 hints + time_control
         # 条件与 V06 模型信号一致: category=timing 或 desc 含"超时/时限"
         _is_timing_br = (br.get("category") == "timing"
-                         or "超时" in br_desc or "时限" in br_desc)
+                         or "超时" in br_desc or "时限" in br_desc
+                         # A 修复（2026-12-10）：定时触发类 BR（如 BR-001
+                         # 「每天上午9点…提醒」，category=notification）此前
+                         # 判不到 time_control，V06 报"无时间敏感义务"。
+                         # 扩日程词表——只认明确周期/定时表述，避免误伤。
+                         or any(k in br_desc for k in
+                                ("每天", "每周", "每月", "定时", "周期", "次日", "工作日")))
+
+        # A 修复（2026-12-10）：Type8 主模板此前 hints=[]、When 与 Then 同文被
+        # 渲染层整体丢弃 → md 无 Given 无 When，用例不可执行。按 BR 业务
+        # category（P1 数据字段，非实体硬编码）生成执行提示；定时类加触发提示。
+        _br_biz_cat = br.get("category") or ""
+        _rule_exec_hints = {
+            "notification": ["触发对应业务动作后，核对通知/短信/邮件的接收人、内容与抄送"],
+            "computation": ["按规则构造正面数据核对计算结果，再构造越界/负值数据核对拒绝或折算"],
+            "authorization": ["分别以允许与不允许的角色登录，核对页面/按钮可见性与操作拦截"],
+            "usability": ["按规则描述核对页面元素/交互行为的存在性与表现"],
+            "display": ["按规则描述核对列表/详情字段的展示内容"],
+            "validation": ["按规则构造满足条件与不满足条件的两组数据，分别核对通过与拒绝"],
+        }.get(_br_biz_cat, [])
+        if _is_timing_br:
+            _rule_exec_hints = ["调整系统时间至触发点（或等待定时任务执行）后核对触发结果"] + _rule_exec_hints
+        _rule_exec_hints = [f"导航至{primary_br_entity}页面"] + _rule_exec_hints
 
         proc = {
             "temp_id": f"PROC-T7-{_next_gen_seq()}",
@@ -4130,7 +4469,9 @@ def _generate_type7_standalone(br_classifications: list[dict], state: AgentState
             "when": when,
             "thens": thens,
             # V06: 时限/超时 BR 用例声明 time_control(调度器触发);不注入 hint 行
-            "operation_hints": [],
+            # A 修复（2026-12-10）：按 BR category 生成执行提示（含导航），
+            # 供渲染层在 tautological When 丢弃后仍有可操作步骤
+            "operation_hints": _rule_exec_hints,
             "time_control": (
                 {"mechanism": "scheduler_manual_trigger", "status": "planned"}
                 if _is_timing_br else None
@@ -4430,13 +4771,23 @@ def _embed_brs(procedures: list[dict], br_classifications: list[dict],
                     "givens": [_make_given(
                         target=primary_br_entity,
                         state="规则适用前提满足",
-                        description=f"{prohibited}相关数据已准备",
-                        given_type="rule_noise",
+                        # A 修复（2026-12-10）：prohibited 是从 BR 原文提取的禁止
+                        # 内核（不可/不允许/不能…），此前粘「相关数据已准备」后缀
+                        # 并标 rule_noise → 渲染层整行跳过，内核连给执行者的唯一
+                        # 前置描述一起丢失。改 rule 类型（渲染层原样保留 desc）。
+                        description=prohibited,
+                        given_type="rule",
                     )],
                     "when": _make_when(
                         target=primary_br_entity,
                         event="尝试违反规则操作事件",
-                        action="尝试违反规则操作",
+                        # B 修复（2026-12-10）：「尝试违反规则操作」对执行者不可
+                        # 操作——改为携带被禁操作内核。
+                        actor=_resolve_proc_actor(
+                            state.get("coverage_model") or {}, state,
+                            None, primary_br_entity,
+                            action=f"执行被禁操作：{prohibited}"),
+                        action=f"执行被禁操作：{prohibited}",
                     ),
                     "thens": [_make_then(
                         target=primary_br_entity,
@@ -4444,7 +4795,8 @@ def _embed_brs(procedures: list[dict], br_classifications: list[dict],
                         kind="prompt",
                         br_refs=[br_id],
                     )],
-                    "operation_hints": [],
+                    # C 修复（2026-12-10）：负向用例此前无任何导航信息
+                    "operation_hints": [f"导航至{primary_br_entity}页面"],
                     "gen_seq": _gen_seq_counter,
                     "post_state": f"{primary_br_entity}→(操作被阻止)",
                     "cascade_chain": None,
@@ -4459,6 +4811,53 @@ def _embed_brs(procedures: list[dict], br_classifications: list[dict],
                 }
                 procedures.append(new_proc)
                 host_procs = [new_proc]
+
+        elif bc["category"] == "state_gate":
+            # v15 评审：状态门禁规则按触发状态选双宿主——正面原子嵌入断言
+            # 成立的状态生产者，负面原子嵌入状态不成立的生产者（与其他类别
+            # "每宿主都挂全对原子"不同）。宿主状态生产者已在分类层校验存在，
+            # 此处按 gen_seq 取最早代表（并行分支多生产者只嵌一次）。
+            _ent_raw = br.get("entities_involved", br.get("entities", ""))
+            _sg_ents = _resolve_entity_names(_ent_raw, entity_name_map)
+            _ent = br.get("constrained_entity") or (_sg_ents[0] if _sg_ents else "")
+            _pos_state = bc.get("pos_state") or ""
+            _neg_state = bc.get("neg_state") or ""
+            _sw = bc.get("state_word") or ""
+            _ng = bool(bc.get("negated"))
+
+            def _sg_host(st: str):
+                cands = [p for p in procedures
+                         if p["obligation_type"] == ObligationType.TRANSITION
+                         and p.get("entity") == _ent
+                         and str(p.get("post_state", "")).endswith(f"→{st}")
+                         and p.get("risk_trait") != "audit_rejection"]
+                return min(cands, key=lambda p: p.get("gen_seq", 999)) if cands else None
+
+            _ph, _nh = _sg_host(_pos_state), _sg_host(_neg_state)
+            if _ph:
+                _ph["thens"].append(_make_then(
+                    target=_ent,
+                    expectation=f"[{br_id}]正面: {br_desc}",
+                    kind="behavior", br_refs=[br_id],
+                ))
+                _ph.setdefault("embedded_brs", []).append(br_id)
+                total_embedded += 1
+            else:
+                warnings.append(
+                    f"BR {br_id}: state_gate 正面宿主缺失（无 →{_pos_state} 生产者），正面原子丢弃")
+            if _nh:
+                _cond = f"已处于{_sw}状态" if _ng else f"非{_sw}状态"
+                _nh["thens"].append(_make_then(
+                    target=_ent,
+                    expectation=f"[{br_id}]负面: {_cond}时规则不触发",
+                    kind="behavior", br_refs=[br_id],
+                ))
+                _nh.setdefault("embedded_brs", []).append(br_id)
+                total_embedded += 1
+            else:
+                warnings.append(
+                    f"BR {br_id}: state_gate 负面宿主缺失（无 →{_neg_state} 生产者），负面原子丢弃")
+            continue
 
         # Embed Thens into host procedures
         # Priority 1: LLM-generated signal-aware Thens
@@ -4518,7 +4917,7 @@ def _embed_brs(procedures: list[dict], br_classifications: list[dict],
 # ---------------------------------------------------------------------------
 
 def _dedup_procedures(procedures: list[dict], cos: list[dict], warnings: list[str],
-                      time_needs: set[str]) -> list[dict]:
+                      time_needs: set[str], state: dict | None = None) -> list[dict]:
     """S1.10: Deduplicate procedures — BDD-aware merge.
 
     Compares procedures by their BDD structure:
@@ -4597,6 +4996,61 @@ def _dedup_procedures(procedures: list[dict], cos: list[dict], warnings: list[st
             "mechanism": _derive_time_mechanism(action),
             "status": "planned",
         }
+
+    # ── v15 评审⑥: 同动作多面出生合并（R6 同动作拆行共创建）──
+    # 一个业务动作拆行声明的多个出生面（from=None → Given[0] 恒为 "(初始)"）
+    # 各自成案：同 Given 同 When 同断言集仅标题异（PROC-010~013 四案同验
+    # "受理测量审核报名"）。执行场景视角：一次执行产出全部出生面 → 合并为
+    # 一案，宿主取实体主维度面（与 object_existence 锚定同源：主实体取
+    # phase_table.primary_dimension，从属取 dep_state_phase_map 首维度），
+    # 其余面 source_ids 并入、断言并集去重。既有 Branch B 只吸收 CO 关联
+    # 的面对（T-023+T-057 先例），无 CO 关联的出生面（T-047/T-051/T-054）
+    # 曾长期漏并。非 (初始) 对不受影响——Branch B 的 CO 关联要求保持不变。
+    if state:
+        dep_map = state.get("dep_state_phase_map") or {}
+        pt = state.get("phase_table") or {}
+        birth_groups: dict[tuple, list[dict]] = {}
+        for p in procedures:
+            if p.get("obligation_type") != ObligationType.TRANSITION:
+                continue
+            if p.get("risk_trait") == "negative_test":
+                continue
+            if (p.get("givens") or [{}])[0].get("state", "") != "(初始)":
+                continue
+            action_norm = _normalize_action((p.get("when") or {}).get("action", ""))
+            if not action_norm:
+                continue
+            key = (p["entity"], action_norm, frozenset(_branch_givens(p)))
+            birth_groups.setdefault(key, []).append(p)
+        for key, members in birth_groups.items():
+            if len(members) < 2:
+                continue
+            # 同相位才合并：相位不同 = 断言时机不同，不属同一执行场景
+            _phs = {m.get("_S2_fields", {}).get("phase") for m in members}
+            if len(_phs) != 1 or None in _phs:
+                continue
+            ent = key[0]
+            if ent == pt.get("primary_entity"):
+                primary_dim = pt.get("primary_dimension")
+            else:
+                primary_dim = next(iter((dep_map.get(ent) or {}).keys()), None)
+            survivor = next((m for m in members if m.get("dimension") == primary_dim),
+                            None) or members[0]
+            existing_exp = {t.get("expectation") for t in survivor.get("thens", [])}
+            for m in members:
+                if m is survivor:
+                    continue
+                for then in m.get("thens", []):
+                    if then.get("expectation") not in existing_exp:
+                        survivor["thens"].append(then)
+                        existing_exp.add(then.get("expectation"))
+                survivor["source_ids"] = list(dict.fromkeys(
+                    survivor.get("source_ids", []) + m.get("source_ids", [])))
+                to_remove.add(m["temp_id"])
+                warnings.append(
+                    f"DEDUP: {m['temp_id']} merged into {survivor['temp_id']} "
+                    f"(reason: 同动作出生面合并)")
+            _ensure_time_control(survivor)
 
     for i, p1 in enumerate(procedures):
         if p1["temp_id"] in to_remove:
@@ -4746,10 +5200,20 @@ def _classify_actions_via_llm(actions: list[str]) -> dict[str, str]:
     """
     if not actions:
         return {}
-    # Dedupe
-    unique = list(set(a for a in actions if a and a.strip()))
+    # Dedupe（sorted：稳定提示词顺序——set 迭代序随进程哈希种子漂移）
+    unique = sorted({a for a in actions if a and a.strip()})
     if not unique:
         return {}
+
+    # 逐条持久缓存命中：只有未缓存动作进入批调用
+    disk = _llm_cache_load()
+    cls_cache = disk.get('action_cls') or {}
+    hits = {a: cls_cache[a] for a in unique
+            if cls_cache.get(a) in ('human', 'system')}
+    missing = [a for a in unique if a not in hits]
+    if not missing:
+        print(f'      [ACTION-CLS] {len(hits)} actions served from llm_cache')
+        return hits
 
     # Load API config
     import os as _os
@@ -4757,7 +5221,7 @@ def _classify_actions_via_llm(actions: list[str]) -> dict[str, str]:
     api_key = _os.environ.get('LLM_API_KEY', '')
     model = _os.environ.get('LLM_ACTION_CLS_MODEL', 'glm-4-flash')
     if not api_key:
-        cfg_path = _os.path.join(_os.path.dirname(__file__), '..', 'config.json')
+        cfg_path = os_path_join(os_path_dirname(__file__), '..', 'config.json')
         try:
             import json as _json
             with open(cfg_path) as f:
@@ -4770,11 +5234,11 @@ def _classify_actions_via_llm(actions: list[str]) -> dict[str, str]:
             pass
     if not api_key:
         print('      [ACTION-CLS] LLM_API_KEY not set — skipping action classification')
-        return {}
+        return hits
 
     # Build user prompt
     lines = ["请对以下动作逐一分类：", ""]
-    for i, a in enumerate(unique, 1):
+    for i, a in enumerate(missing, 1):
         lines.append(f"{i}. {a}")
     user_msg = "\n".join(lines)
 
@@ -4790,7 +5254,7 @@ def _classify_actions_via_llm(actions: list[str]) -> dict[str, str]:
             {'role': 'user', 'content': user_msg},
         ],
         'temperature': 0.1,
-        'max_tokens': len(unique) * 60 + 200,
+        'max_tokens': len(missing) * 60 + 200,
     }).encode('utf-8')
     req = _urllib.Request(url, data=body, headers={
         'Content-Type': 'application/json',
@@ -4806,7 +5270,7 @@ def _classify_actions_via_llm(actions: list[str]) -> dict[str, str]:
         return {}
 
     # Parse JSONL response
-    result: dict[str, str] = {}
+    fresh: dict[str, str] = {}
     for line in raw.split('\n'):
         line = line.strip()
         if not line or line.startswith('```'):
@@ -4817,11 +5281,17 @@ def _classify_actions_via_llm(actions: list[str]) -> dict[str, str]:
                 a = obj['action']
                 t = obj['type']
                 if t in ('human', 'system'):
-                    result[a] = t
+                    fresh[a] = t
         except _json.JSONDecodeError:
             continue
-    print(f'      [ACTION-CLS] Classified {len(result)}/{len(unique)} actions')
-    return result
+    # 回写持久缓存
+    if fresh:
+        cls_cache.update(fresh)
+        disk['action_cls'] = cls_cache
+        _llm_cache_save(disk)
+    print(f'      [ACTION-CLS] Classified {len(fresh)}/{len(missing)} actions '
+          f'({len(hits) + len(fresh)} total incl. cache)')
+    return {**hits, **fresh}
 
 
 # ---------------------------------------------------------------------------
@@ -4855,6 +5325,35 @@ def _inject_co_ids(proc_dicts: list[dict], cos: list[dict]) -> None:
             base = re.sub(r'[a-z]$', '', sid)  # branch variant "T-055a" → "T-055"
             if base != sid:
                 add.extend(dep_tid_to_co.get(base, []))
+        if add:
+            p["source_ids"] = list(dict.fromkeys(list(sids) + add))
+
+
+def _inject_covered_by_eo_ids(proc_dicts: list[dict], eos: list[dict]) -> None:
+    """F4b (2026-12-09): covered_by EO id 回填代行用例的 source_ids（原地）。
+
+    P2 Step 2.5b 把 expected_results 被同 (entity, action) 初始化转换逐条
+    包含的 crud EO 标 covered_by=<TO id>，S1 _is_type5_retained 据此跳过
+    Type5 独立用例。V10 已豁免这类 EO（v10:90-96），但用例侧 traceability
+    断链：没有任何 proc 的 source_ids 携带 EO id，条款覆盖矩阵与执行追溯
+    都看不到它们（pt15: EO-CRU-004/028/029/052 → T-003/T-022/T-023/T-063
+    的代行用例）。仿 _inject_co_ids：代行 TO id（含分支变体剥离）命中的
+    proc 追加携带该 EO id。"""
+    cb_to_eo: dict[str, list[str]] = {}
+    for eo in eos:
+        cb = eo.get("covered_by")
+        if cb and eo.get("id"):
+            cb_to_eo.setdefault(cb, []).append(eo["id"])
+    if not cb_to_eo:
+        return
+    for p in proc_dicts:
+        sids = p.get("source_ids") or []
+        add: list[str] = []
+        for sid in sids:
+            add.extend(cb_to_eo.get(sid, []))
+            base = re.sub(r'[a-z]$', '', sid)  # 分支变体 "T-055a" → "T-055"
+            if base != sid:
+                add.extend(cb_to_eo.get(base, []))
         if add:
             p["source_ids"] = list(dict.fromkeys(list(sids) + add))
 
@@ -4964,7 +5463,9 @@ def s1_generation_node(state: AgentState) -> dict:
 
     procedures: list[dict] = []
     procedures.extend(_generate_type1(state, indices, br_list))
-    procedures.extend(_generate_type3(state, indices))
+    # Type3 宿主分流需引用已生成的 Type1 创建规程（评审⑦）：传入以便
+    # creation_branch 宿主直接注入覆盖与断言
+    procedures.extend(_generate_type3(state, indices, procedures))
     procedures.extend(_generate_type5(state, indices, procedures))
     procedures.extend(_generate_type6(state, indices))
     # BDD: field_validation as independent Type9 procedures (not injected into Type1/3/5)
@@ -5011,7 +5512,7 @@ def s1_generation_node(state: AgentState) -> dict:
     # time-sensitive source into a non-time-sensitive survivor must keep the
     # declaration, or V06 flags the merged proc.
     time_needs = needs_time_control_ids(state.get("coverage_model", {}))
-    procedures = _dedup_procedures(procedures, cos, warnings, time_needs)
+    procedures = _dedup_procedures(procedures, cos, warnings, time_needs, state)
 
     # Validate all procedures
     from models.schema import validate_procedures
@@ -5042,6 +5543,9 @@ def s1_generation_node(state: AgentState) -> dict:
     # S3 co_enabler 绑定。注入在 model_dump 之后 (dedup/校验都已完成)。
     proc_dicts = [p.model_dump(by_alias=True) for p in valid_procs]
     _inject_co_ids(proc_dicts, cos)
+    # F4b: covered_by EO 回填代行用例挂号（V10 豁免只修校验侧, 用例侧
+    # source_ids 也要携带 EO id, 条款覆盖/执行追溯才完整）。
+    _inject_covered_by_eo_ids(proc_dicts, eos)
 
     # ── 2026-09 排序修复 A v2：同动作组相位对齐（S1 后、事实相位）────
     # 此时全部 proc 的 _S2_fields.phase 已含入口门控/state_ref 提升的真实
@@ -5051,6 +5555,66 @@ def s1_generation_node(state: AgentState) -> dict:
     if _n_aligned:
         warnings.append(
             f"S1.A: aligned {_n_aligned} proc phases across same-action groups")
+
+    # ── 存在性地板（2026-12-12 评审）：无维度辅助用例不得早于宿主实例诞生 ──
+    # 第一性原理：转换类用例（Type1）改变实体生命，相位由状态锚定推导；辅助类
+    # 用例（Type3/5/6/7/8/9）操作既有实例，无维度时没有任何状态锚——唯一必须
+    # 满足的硬不变量是「宿主实体的实例已存在」。实例存在的保守判据 = 该实体
+    # 全部出生路线（锚定维度上同 to 的创建转换）的实际执行相位取最晚
+    # （_creation_proc_phase 读前置抬升后的真实值）：最晚出生路线 fired 后，
+    # 实体在任何分支上下文都可操作，地板由此与分支无关。
+    # 各生成器自产的相位（default / dep_map.min / 状态阶梯位…）一律只作先验，
+    # 地板在链尾统一兜底——单不变量、单执行点，不再逐生成分支打补丁。
+    # 豁免两类：
+    #   1. 创建操作（新增/新建/创建）——对象在操作中诞生，地板对其自举；
+    #   2. object_existence None（管理类实体，无实例生命）——不适用地板，
+    #      由 S2 data_section_defer 落数据段尾部（无锚数据操作整体后置）。
+    # 有维度的辅助用例不在此列：状态锚本身即实例存在的证据。
+    _floored_n = 0
+    _pn_tab = (state.get("phase_table") or {}).get("phase_names") or []
+    for _proc in proc_dicts:
+        if _proc.get("dimension"):
+            continue
+        if _proc.get("obligation_type") == ObligationType.TRANSITION:
+            continue
+        _act = str(((_proc.get("when") or {}).get("action")) or "")
+        if _act.startswith(("新增", "新建", "创建", "执行新增", "执行新建", "执行创建")):
+            continue
+        _ent = _proc.get("entity") or ""
+        _dp = object_existence(cm, state, _ent)
+        if not _dp:
+            continue
+        _floor = _creation_proc_phase(_dp["creation_to_ids"], proc_dicts)
+        if _floor is None:
+            continue
+        _s2 = _proc.get("_S2_fields") or {}
+        _cur = _s2.get("phase")
+        if _cur is None or int(_cur) < _floor:
+            _s2["phase"] = _floor
+            _s2["phase_name"] = (
+                _pn_tab[_floor] if _floor < len(_pn_tab) else f"P{_floor}")
+            _s2["phase_basis"] = (
+                f"existence_floor.{_dp['creation_to_id']}.P{_floor}")
+            _floored_n += 1
+            # 存在性 Given：把不变量写进用例本身（追加在尾部，不动 givens[0]
+            # 的 A 修复语义）。S3 Guard 1 据此把创建生产者绑定为依赖——与 EO
+            # 分支 restatement given 同一条绑定路径。只靠相位标签不够：S3 是
+            # 拓扑排序，无依赖的早就绪 proc 会先于被阻塞的创建 proc 弹出。
+            _st = _dp.get("object_state") or ""
+            _givens = _proc.get("givens") or []
+            if _st and not any(
+                g.get("target") == _ent and g.get("state") == _st
+                and g.get("given_type") in ("state", "restatement")
+                for g in _givens):
+                _givens.append(_make_given(
+                    target=_ent, state=_st,
+                    description=f"{_ent}已存在，处于{_st}状态",
+                    given_type="restatement",
+                ))
+    if _floored_n:
+        warnings.append(
+            f"S1 existence-floor raised {_floored_n} dimension-less auxiliary "
+            f"procs to their host entity's birth phase")
 
     return {
         # BUGFIX #26: removed dead `hasattr(p, 'model_dump')` branch —

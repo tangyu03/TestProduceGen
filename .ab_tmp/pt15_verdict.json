@@ -1,0 +1,375 @@
+{
+  "verdict": "pass",
+  "skeleton_pass": true,
+  "blocker_failures": 0,
+  "warning_failures": 1,
+  "checks": [
+    {
+      "check_id": "V01",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S3",
+      "suspected_files": [
+        "nodes/s3_dependency.py",
+        "tools/graph_algo.py"
+      ],
+      "note": "依赖图健康检查通过：无悬空引用、无依赖环、依赖相位单调（所有 proc 的 phase ≥ 其依赖的 phase）"
+    },
+    {
+      "check_id": "V02",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S3",
+      "suspected_files": [
+        "nodes/s3_dependency.py",
+        "prompts/s1_prompt.py"
+      ],
+      "note": "守卫极性检查通过：无 guard_policies 被触发（所有 proc 的 givens 均未命中任何 guard 的 when_given_matches 条件），无违规项"
+    },
+    {
+      "check_id": "V03",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "动作归属检查通过：跨实体级联均使用 indirect_via，未直接操作从动实体"
+    },
+    {
+      "check_id": "V04",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P2",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/field_validation.py"
+      ],
+      "note": "case_spec readonly 字段证据 5 条不参与字段级保护(AI 生成未确认、含误标；见代码注释): ['内置用户（审计管理员、系统管理员、评审管理员、评审助理）', '打分权重配置表', '打分规则（评分细则）表', '角色（6个内置角色）', '项目级别评判表']"
+    },
+    {
+      "check_id": "V05",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S4",
+      "suspected_files": [
+        "nodes/s4_multi_instance.py",
+        "nodes/s0_topology.py"
+      ],
+      "note": "维度组合检查通过：实例化前 dimension_constraints 可达性剪枝无冲突"
+    },
+    {
+      "check_id": "V06",
+      "result": "skipped",
+      "severity": "warning",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S1",
+      "suspected_files": [
+        "nodes/s1_generation.py"
+      ],
+      "note": "model has no time-sensitive obligations"
+    },
+    {
+      "check_id": "V07",
+      "result": "fail",
+      "severity": "warning",
+      "fail_count": 34,
+      "evidence": [
+        {
+          "temp_id": "PROC-011",
+          "actor": "策划人员",
+          "action": "执行任务通知书编制",
+          "reason": "actor '策划人员' lacks permission for action (matrix has: ['编制文件', '编制结果报告', '编制结果通知单', '记录归档', '设计方案编制']...)"
+        },
+        {
+          "temp_id": "PROC-012",
+          "actor": "策划人员",
+          "action": "执行作业指导书编制",
+          "reason": "actor '策划人员' lacks permission for action (matrix has: ['编制文件', '编制结果报告', '编制结果通知单', '记录归档', '设计方案编制']...)"
+        },
+        {
+          "temp_id": "PROC-016",
+          "actor": "项目管理员",
+          "action": "执行另存常用",
+          "reason": "actor '项目管理员' lacks permission for action (matrix has: ['发放结果报告和证书', '受理用户测量审核报名', '批量处理', '报名审核', '文件整理']...)"
+        },
+        {
+          "temp_id": "PROC-018",
+          "actor": "项目管理员",
+          "action": "执行导出项目通知书",
+          "reason": "actor '项目管理员' lacks permission for action (matrix has: ['发放结果报告和证书', '受理用户测量审核报名', '批量处理', '报名审核', '文件整理']...)"
+        },
+        {
+          "temp_id": "PROC-019",
+          "actor": "策划人员",
+          "action": "执行被禁操作：不能同时为空",
+          "reason": "actor '策划人员' lacks permission for action (matrix has: ['编制文件', '编制结果报告', '编制结果通知单', '记录归档', '设计方案编制']...)"
+        },
+        {
+          "temp_id": "PROC-036",
+          "actor": "项目管理员",
+          "action": "执行编制缴纳测量审核费用通知",
+          "reason": "actor '项目管理员' lacks permission for action (matrix has: ['发放结果报告和证书', '受理用户测量审核报名', '批量处理', '报名审核', '文件整理']...)"
+        },
+        {
+          "temp_id": "PROC-037",
+          "actor": "财务管理人员",
+          "action": "执行修改财务备注",
+          "reason": "actor '财务管理人员' lacks permission for action (matrix has: ['修改备注', '发票开具', '导出缴费信息', '查询缴费信息']...)"
+        },
+        {
+          "temp_id": "PROC-038",
+          "actor": "能力验证参加者",
+          "action": "执行被禁操作：批量处理页面选择列中只有已上传对应文件且未提交审核的记录才可以被选定",
+          "reason": "actor '能力验证参加者' lacks permission for action (matrix has: ['上传缴费证明', '下载预通知文件', '参加者测试与结果提交', '参加者测试与结果提交，返样', '报名']...)"
+        },
+        {
+          "temp_id": "PROC-045",
+          "actor": "能力验证参加者",
+          "action": "执行上传付款单",
+          "reason": "actor '能力验证参加者' lacks permission for action (matrix has: ['上传缴费证明', '下载预通知文件', '参加者测试与结果提交', '参加者测试与结果提交，返样', '报名']...)"
+        },
+        {
+          "temp_id": "PROC-081",
+          "actor": "技术主管",
+          "action": "执行技术主管审核报告",
+          "reason": "actor '技术主管' lacks permission for action (matrix has: ['审核预通知']...)"
+        },
+        {
+          "temp_id": "PROC-083",
+          "actor": "项目管理员",
+          "action": "执行编制证书",
+          "reason": "actor '项目管理员' lacks permission for action (matrix has: ['发放结果报告和证书', '受理用户测量审核报名', '批量处理', '报名审核', '文件整理']...)"
+        },
+        {
+          "temp_id": "PROC-087",
+          "actor": "能力验证参加者",
+          "action": "按规则\"系统在每天上午9点对系统中的证书信息进行查询，如证书距到期时间等于30天则通过邮件方式对用户进行提醒，并抄送项目管理员\"执行操作",
+          "reason": "actor '能力验证参加者' lacks permission for action (matrix has: ['上传缴费证明', '下载预通知文件', '参加者测试与结果提交', '参加者测试与结果提交，返样', '报名']...)"
+        },
+        {
+          "temp_id": "PROC-093",
+          "actor": "超级管理员",
+          "action": "执行修改标准库",
+          "reason": "actor '超级管理员' lacks permission for action (matrix has: ['停用标准库', '内容管理', '启用标准库', '新增标准库', '机构管理']...)"
+        },
+        {
+          "temp_id": "PROC-094",
+          "actor": "超级管理员",
+          "action": "执行删除标准库",
+          "reason": "actor '超级管理员' lacks permission for action (matrix has: ['停用标准库', '内容管理', '启用标准库', '新增标准库', '机构管理']...)"
+        },
+        {
+          "temp_id": "PROC-095",
+          "actor": "超级管理员",
+          "action": "执行管理测试项",
+          "reason": "actor '超级管理员' lacks permission for action (matrix has: ['停用标准库', '内容管理', '启用标准库', '新增标准库', '机构管理']...)"
+        },
+        {
+          "temp_id": "PROC-097",
+          "actor": "超级管理员",
+          "action": "执行新增测试项",
+          "reason": "actor '超级管理员' lacks permission for action (matrix has: ['停用标准库', '内容管理', '启用标准库', '新增标准库', '机构管理']...)"
+        },
+        {
+          "temp_id": "PROC-098",
+          "actor": "超级管理员",
+          "action": "执行修改测试项",
+          "reason": "actor '超级管理员' lacks permission for action (matrix has: ['停用标准库', '内容管理', '启用标准库', '新增标准库', '机构管理']...)"
+        },
+        {
+          "temp_id": "PROC-099",
+          "actor": "超级管理员",
+          "action": "执行删除测试项",
+          "reason": "actor '超级管理员' lacks permission for action (matrix has: ['停用标准库', '内容管理', '启用标准库', '新增标准库', '机构管理']...)"
+        },
+        {
+          "temp_id": "PROC-100",
+          "actor": "超级管理员",
+          "action": "执行被禁操作：不允许删除",
+          "reason": "actor '超级管理员' lacks permission for action (matrix has: ['停用标准库', '内容管理', '启用标准库', '新增标准库', '机构管理']...)"
+        },
+        {
+          "temp_id": "PROC-101",
+          "actor": "超级管理员",
+          "action": "执行被禁操作：不可恢复！」，用户点击确认后，平台才执行删除操作",
+          "reason": "actor '超级管理员' lacks permission for action (matrix has: ['停用标准库', '内容管理', '启用标准库', '新增标准库', '机构管理']...)"
+        },
+        {
+          "temp_id": "PROC-102",
+          "actor": "财务管理人员",
+          "action": "执行缴费单退款",
+          "reason": "actor '财务管理人员' lacks permission for action (matrix has: ['修改备注', '发票开具', '导出缴费信息', '查询缴费信息']...)"
+        },
+        {
+          "temp_id": "PROC-105",
+          "actor": "财务管理人员",
+          "action": "执行被禁操作：不能为大于当前缴费金额",
+          "reason": "actor '财务管理人员' lacks permission for action (matrix has: ['修改备注', '发票开具', '导出缴费信息', '查询缴费信息']...)"
+        },
+        {
+          "temp_id": "PROC-106",
+          "actor": "财务管理人员",
+          "action": "按规则\"实际付款=付款金额-退款金额，多次退款金额做累加处理\"执行操作",
+          "reason": "actor '财务管理人员' lacks permission for action (matrix has: ['修改备注', '发票开具', '导出缴费信息', '查询缴费信息']...)"
+        },
+        {
+          "temp_id": "PROC-111",
+          "actor": "评价人员",
+          "action": "执行评价",
+          "reason": "actor '评价人员' lacks permission for action (matrix has: ['评价人员进行评价']...)"
+        },
+        {
+          "temp_id": "PROC-112",
+          "actor": "评价组长",
+          "action": "执行完善测试项目及评价细则",
+          "reason": "actor '评价组长' lacks permission for action (matrix has: ['结果确认', '退回修改']...)"
+        },
+        {
+          "temp_id": "PROC-113",
+          "actor": "评价组长",
+          "action": "执行调整细则",
+          "reason": "actor '评价组长' lacks permission for action (matrix has: ['结果确认', '退回修改']...)"
+        },
+        {
+          "temp_id": "PROC-114",
+          "actor": "评价组长",
+          "action": "执行保存历史",
+          "reason": "actor '评价组长' lacks permission for action (matrix has: ['结果确认', '退回修改']...)"
+        },
+        {
+          "temp_id": "PROC-115",
+          "actor": "评价人员",
+          "action": "执行导出评价结果",
+          "reason": "actor '评价人员' lacks permission for action (matrix has: ['评价人员进行评价']...)"
+        },
+        {
+          "temp_id": "PROC-117",
+          "actor": "项目管理员",
+          "action": "执行被禁操作：不能查看和修改其他评价人员的评价结果",
+          "reason": "actor '项目管理员' lacks permission for action (matrix has: ['发放结果报告和证书', '受理用户测量审核报名', '批量处理', '报名审核', '文件整理']...)"
+        },
+        {
+          "temp_id": "PROC-118",
+          "actor": "项目管理员",
+          "action": "按规则\"成绩区间统计规则由一个低值、一个高值组成，判断规则为大于等于低值，小于高值\"执行操作",
+          "reason": "actor '项目管理员' lacks permission for action (matrix has: ['发放结果报告和证书', '受理用户测量审核报名', '批量处理', '报名审核', '文件整理']...)"
+        },
+        {
+          "temp_id": "PROC-120",
+          "actor": "技术主管",
+          "action": "执行批量审核",
+          "reason": "actor '技术主管' lacks permission for action (matrix has: ['审核预通知']...)"
+        },
+        {
+          "temp_id": "PROC-121",
+          "actor": "技术主管",
+          "action": "执行导出审批流程列表",
+          "reason": "actor '技术主管' lacks permission for action (matrix has: ['审核预通知']...)"
+        },
+        {
+          "temp_id": "PROC-122",
+          "actor": "技术主管",
+          "action": "按规则\"用户通过表单或审核一个已存在的任务，生成一个新的审核任务，系统发送短信通知相关负责人\"执行操作",
+          "reason": "actor '技术主管' lacks permission for action (matrix has: ['审核预通知']...)"
+        },
+        {
+          "temp_id": "PROC-125",
+          "actor": "系统管理人员",
+          "action": "按规则\"信息发送记录页面只有系统管理员和项目管理员可以查看\"执行操作",
+          "reason": "actor '系统管理人员' lacks permission for action (matrix has: ['查看消息详情', '查询发送记录']...)"
+        }
+      ],
+      "evidence_truncated": 0,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "empty_actor=0, unknown_actor=0, no_permission=34"
+    },
+    {
+      "check_id": "V08",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s2_sorting.py"
+      ],
+      "note": "spec hygiene: 验证项目.T-002: 环状机 forward 边（派生相位不递增），豁免单调检查 | 验证项目.T-004: 环状机 forward 边（派生相位不递增），豁免单调检查 | 验证项目.T-042: 环状机 forward 边（派生相位不递增），豁免单调检查 | 验证项目.T-043: 环状机 forward 边（派生相位不递增），豁免单调检查 | 报名记录.T-031: 环状机 forward 边（派生相位不递增），豁免单调检查 | 评价.T-062: 环状机 forward 边（派生相位不递增），豁免单调检查"
+    },
+    {
+      "check_id": "V09",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S4",
+      "suspected_files": [
+        "nodes/s4_multi_instance.py"
+      ],
+      "note": "去重检查通过：无重复 (givens,when,thens) 合并、单例实体未复制"
+    },
+    {
+      "check_id": "V10",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P2",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "TO 72/72 | EO 74/74 | BR 42/42(embedded 32, xc_causal 23) | IT 0/0 | state_misses=0"
+    },
+    {
+      "check_id": "V11",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P1",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/s0_topology.py"
+      ],
+      "note": "composition_pairs=2 | phase_map=9 dims | gate_mirror_fails=0"
+    }
+  ],
+  "metrics": {
+    "case_total": 125,
+    "dedup_ratio": 1.0,
+    "guard_violations": 0,
+    "dangling_deps": 0,
+    "invalid_combos": 0,
+    "builtin_misuse": 0,
+    "coverage_misses": 0
+  },
+  "signature": null
+}

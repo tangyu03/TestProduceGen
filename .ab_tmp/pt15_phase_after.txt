@@ -1,0 +1,111 @@
+C:\Users\15831\AppData\Roaming\Python\Python314\site-packages\langchain_core\_api\deprecation.py:25: UserWarning: Core Pydantic V1 functionality isn't compatible with Python 3.14 or greater.
+  from pydantic.v1.fields import FieldInfo as FieldInfoV1
+C:\Users\15831\AppData\Roaming\Python\Python314\site-packages\langgraph\cache\base\__init__.py:8: LangChainPendingDeprecationWarning: The default value of `allowed_objects` will change in a future version. Pass an explicit value (e.g., allowed_objects='messages' or allowed_objects='core') to suppress this warning.
+  from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+== primary_entity: E-BMJL
+== primary_dimension: 报名记录状态
+== phase_names: ['P0', 'P1', 'P2', 'P3', 'P4', 'P5']
+== phase_table.state_to_phase:
+{
+ "报名记录状态": {
+  "报名待审核": 0,
+  "报名成功": 1,
+  "结果待提交": 2,
+  "结果已提交": 3,
+  "报告/证书审核中": 4,
+  "报告/证书已发布": 5,
+  "已撤销": 5,
+  "报名退回": 0,
+  "结果退回修改": 3
+ },
+ "报名记录样品状态": {
+  "待发样": 0,
+  "待收样": 1,
+  "已收样": 2,
+  "已确认": 0
+ },
+ "费用状态": {
+  "待缴费": 0,
+  "已缴费": 1
+ },
+ "发票状态": {
+  "待开票": 0,
+  "已开票": 1
+ }
+}
+
+== dep_state_phase_map:
+  E-BZ
+    标准库状态 {"启用": 0, "停用": 0}
+  E-JFTZ
+    缴费通知单状态 {"未发送": 0, "已发送": 1}
+  E-LAB
+    实验室状态 {"待审核": 0, "启用": 1, "退回修改": 1, "停用": 1}
+  E-PJ
+    评价状态 {"待评价": 3, "评价中": 4, "已确认": 5}
+  E-XM
+    样品状态 {"待核查": 1, "已核查": 2, "待发样": 2, "已发样": 3, "已还样": 4, "无需还样": 4}
+    项目状态 {"待开始": 0, "报名中": 1, "进行中": 2, "报告审核中": 4, "已结束": 5}
+    预通知状态 {"未发送": 0, "已发送": 3, "待审核": 1, "待确认": 3, "已审核": 2, "已确认": 4, "退回": 1, "已批准": 0}
+
+== entity_parent: {}
+== dependent_entities: []
+== topology_levels: {"E-BMJL": 1, "E-XM": 2, "E-LAB": 0, "E-JFTZ": 2, "E-PJ": 0, "E-BZ": 0, "E-CS": 0, "E-JFJL": 0, "E-TASK": 0, "E-XXJL": 3}
+
+== phase_table_by_branch[测量审核]:
+{
+ "报名记录状态": {
+  "报名待审核": 0,
+  "报名成功": 1,
+  "结果待提交": 2,
+  "结果已提交": 3,
+  "报告/证书审核中": 4,
+  "报告/证书已发布": 5,
+  "已撤销": 5,
+  "报名退回": 0,
+  "结果退回修改": 3
+ },
+ "报名记录样品状态": {
+  "待发样": 0,
+  "待收样": 1,
+  "已收样": 2,
+  "已确认": 0
+ },
+ "费用状态": {
+  "待缴费": 0,
+  "已缴费": 1
+ },
+ "发票状态": {
+  "待开票": 0,
+  "已开票": 1
+ }
+}
+
+== phase_table_by_branch[能力验证]:
+{
+ "报名记录状态": {
+  "报名待审核": 0,
+  "报名成功": 1,
+  "结果待提交": 2,
+  "结果已提交": 3,
+  "报告/证书审核中": 4,
+  "报告/证书已发布": 5,
+  "已撤销": 5,
+  "报名退回": 0,
+  "结果退回修改": 3
+ },
+ "报名记录样品状态": {
+  "待发样": 0,
+  "待收样": 1,
+  "已收样": 2,
+  "已确认": 0
+ },
+ "费用状态": {
+  "待缴费": 0,
+  "已缴费": 1
+ },
+ "发票状态": {
+  "待开票": 0,
+  "已开票": 1
+ }
+}

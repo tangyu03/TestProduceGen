@@ -340,8 +340,11 @@ class Procedure(BaseModel):
         # Givens must describe business state, not UI navigation.
         # given_type 分流 (DECISIONS ㉛): constraint/flow 是独立信息行 (业务约束/
         # 流转形态), 无前置态概念, 允许 state 为空; state/event/branch 必须携带前置态。
+        # restatement 豁免 (v15 评审①): 对象实例复述行 desc 已含完整句子形态
+        # （「验证项目已存在，项目类型为当前配置值」），与 field_data 同理无独立
+        # 前置态——存在性语义由 S3 Guard 7 建边承载，state 置空使 Guard 1 跳过。
         nav_keywords = ("导航", "点击", "进入页面", "打开")
-        _state_required = ("state", "event", "branch", "rule", "rule_noise", "restatement")
+        _state_required = ("state", "event", "branch", "rule", "rule_noise")
         for i, g in enumerate(self.givens):
             if g.given_type in _state_required and not g.state:
                 raise ValueError(

@@ -135,8 +135,15 @@ def _state_coverage(model: dict, procs: list) -> list:
         for dim in info.get("dimensions", []) or []:
             dim_name = dim.get("dimension_name", "")
             rs = reached.get((ent, dim_name), set())
+            # R5 孤岛豁免（2026-12-10）：P1 按协议回查穷尽后保留的孤岛态
+            # 无生产者转换，永远不出现在用例 post_state/givens——维度 note
+            # 含「孤岛」且点名该状态时不算覆盖缺口（与 P1 J18 同源，
+            # P1 拥有状态机裁决权，Gate-S 不复核裁决本身）。
+            note_txt = str(dim.get("note") or "")
             for st in dim.get("states", []) or []:
                 if st and st not in rs:
+                    if "孤岛" in note_txt and st in note_txt:
+                        continue
                     missing.append({"machine": f"{ent}.{dim_name}",
                                     "missing_state": st})
     return missing

@@ -222,8 +222,3 @@ python -m verify.loop_manager --config verify/loop_config.json --init-baseline
   --loop        快速模式: 只跑 generate_obligation_model.py (秒级)，适合 P2 迭代
   --loop --full 完整模式: 跑 main.py 全 LLM 流水线 (分钟级)，适合最终验证
 ```
-
-
-
-
-  C:\Users\15831\.claude\plans\golden-scribbling-quill.md，并写入一条记忆索引（stage-reuse-orthogonal-dimension）

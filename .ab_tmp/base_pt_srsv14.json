@@ -1,0 +1,90 @@
+{
+  "_meta": {
+    "version": "19.2",
+    "generated_at": "2026-12-07T16:29:01+08:00",
+    "source": "网数中心能力验证服务平台升级维护项目-需求分析与设计",
+    "has_critical_ambiguity": true,
+    "ambiguity_list": [
+      {
+        "amb_id": "AMB-VAL-001",
+        "severity": "critical",
+        "concept": "C20",
+        "description": "分支维度[项目类型]: 无任何 BR 的 note.branch_dimension 承载。修法：建/改一条 BR 并在 note 挂 branch_dimension。示例：候选承载: BR-006[词], BR-009[实体], BR-012[实体], BR-013[实体]; m.add_br(..., note={\"branch_dimension\": \"项目类型\"})",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-002",
+        "severity": "critical",
+        "concept": "C20",
+        "description": "分支维度[报名审核结果]: 无任何 BR 的 note.branch_dimension 承载。修法：建/改一条 BR 并在 note 挂 branch_dimension。示例：候选承载: BR-002[值], BR-001[词], BR-003[词], BR-010[词], BR-017[实体]; m.add_br(..., note={\"branch_dimension\": \"报名审核结果\"})",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-003",
+        "severity": "critical",
+        "concept": "C20",
+        "description": "分支维度[实验室审核结果]: 无任何 BR 的 note.branch_dimension 承载。修法：建/改一条 BR 并在 note 挂 branch_dimension。示例：候选承载: BR-002[值], BR-001[词], BR-003[词], BR-010[词]; m.add_br(..., note={\"branch_dimension\": \"实验室审核结果\"})",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-004",
+        "severity": "critical",
+        "concept": "J3",
+        "description": "E-XM.项目状态: 同一维度重复 frm=None 出生：T-001 / T-003。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-005",
+        "severity": "critical",
+        "concept": "J3",
+        "description": "E-BMJL.报名记录状态: 同一维度重复 frm=None 出生：T-022 / T-023。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-006",
+        "severity": "critical",
+        "concept": "J3",
+        "description": "E-BMJL.预通知状态: 同一维度重复 frm=None 出生：T-035 / T-036。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-007",
+        "severity": "critical",
+        "concept": "J3",
+        "description": "E-BMJL.报名记录样品状态: 同一维度重复 frm=None 出生：T-046 / T-047。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-008",
+        "severity": "critical",
+        "concept": "J3",
+        "description": "E-BMJL.费用状态: 同一维度重复 frm=None 出生：T-050 / T-051。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-009",
+        "severity": "critical",
+        "concept": "J3",
+        "description": "E-BMJL.发票状态: 同一维度重复 frm=None 出生：T-053 / T-054。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-010",
+        "severity": "critical",
+        "concept": "J3",
+        "description": "E-JFTZ.缴费通知单状态: 同一维度重复 frm=None 出生：T-056 / T-057。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm",
+        "assumption": "",
+        "suggestion": ""
+      }
+    ]
+  }
+}

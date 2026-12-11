@@ -188,7 +188,7 @@ def run_p3_pipeline(
     # 建立 clause → [source_ids] 映射，再对每个 source_id 查找对应的 procedure，
     # 建立 clause → [proc_ids] 映射。让 validator 能用结构化 ID 回溯覆盖关系，
     # 无需依赖脆弱的关键词匹配。
-    clause_coverage = _build_clause_coverage(procedures, result.get("coverage_model", {}))
+    clause_coverage = _build_clause_coverage(procedures, result.get("coverage_model") or {})
     print(f"\n      Clause Coverage Index:")
     print(f"        total_clauses: {clause_coverage['summary']['total_clauses']}")
     print(f"        covered_clauses: {clause_coverage['summary']['covered_clauses']}")
@@ -198,7 +198,7 @@ def run_p3_pipeline(
     # 标注每个 transition 的 edge_type（forward/side_effect/rollback/branch），
     # 让 validator 能区分"正常的 phase regression"（回退/循环转换）与
     # "异常的 phase inversion"（forward 转换却 phase 倒退）。
-    transition_phase_metadata = _build_transition_phase_metadata(result.get("coverage_model", {}))
+    transition_phase_metadata = _build_transition_phase_metadata(result.get("coverage_model") or {})
     print(f"\n      Transition Phase Metadata:")
     print(f"        total_transitions: {transition_phase_metadata['summary']['total_transitions']}")
     print(f"        forward: {transition_phase_metadata['summary']['forward']}")
@@ -207,7 +207,7 @@ def run_p3_pipeline(
     # ── V06 修复: 构建 time_sensitive_procedures 索引 ──
     # 标注 time_sensitive 用例的触发方式（clock_injection/db_time_update/scheduler_manual_trigger），
     # 让 validator 能确认超时用例有明确的执行路径。
-    time_sensitive_metadata = _build_time_sensitive_metadata(procedures, result.get("coverage_model", {}))
+    time_sensitive_metadata = _build_time_sensitive_metadata(procedures, result.get("coverage_model") or {})
     print(f"\n      Time-Sensitive Metadata:")
     print(f"        total_time_sensitive_procs: {time_sensitive_metadata['summary']['total']}")
     print(f"        with_trigger_method: {time_sensitive_metadata['summary']['with_trigger']}")
@@ -236,7 +236,9 @@ def run_p3_pipeline(
             "total_procedures": len(procedures),
             "type_counts": type_counts,
             "phase_counts": phase_counts,
-            "elapsed_seconds": round(elapsed, 2),
+            # 取整到秒：遥测统计不参与内容确定性（两次运行差 0.01s 会破坏
+            # 输出字节级可比，评审工作流依赖 diff 归零）
+            "elapsed_seconds": round(elapsed),
         },
         # 方案 B: clause → source_ids → proc_ids 追溯索引
         # validator 可直接用此索引检查需求条目覆盖度，无需关键词匹配
@@ -626,7 +628,11 @@ def _dedup_thens(thens: list[dict]) -> list[dict]:
             continue
         if t.get("subsumed"):
             continue
-        norm = "".join(exp.split())
+        # B 修复（2026-12-10）：归一化前剥离 BR 标记前缀（"[BR-007]" /
+        # "[BR-007]正面: "）——同一句断言以 prompt/behavior 两种 kind 各发
+        # 一次时（嵌入负向模板），前缀差异导致此前躲过精确去重
+        # （PROC-114 md 渲染两条同文 Then）。
+        norm = "".join(re.sub(r"^\[BR-[^\]]*\]\s*(?:正面|负面)?[:：]?\s*", "", exp).split())
         if norm in seen:
             continue
         seen.add(norm)
@@ -951,8 +957,16 @@ def _generate_markdown(
                         continue
                     else:
                         # state/event（默认）：主锚定/同维度/跨维度纯状态 统一格式
-                        desc_str = f" ({desc})" if desc else ""
                         tgt = g.get('target', '')
+                        # 哨兵 state "(初始)"（入口迁移伪态，S3 依赖建边仍用它）不
+                        # 外露：渲染为 "{实体}尚未创建（初始状态）"。实体取 target
+                        # 主语（"标准库.标准库状态"→"标准库"）。纯渲染，JSON 不动。
+                        if g.get('state', '') == "(初始)":
+                            ent = tgt.rsplit(".", 1)[0] if "." in tgt else tgt
+                            desc_str = f" ({desc})" if desc else ""
+                            g_lines.append(f"- {ent}尚未创建（初始状态）{desc_str}")
+                            continue
+                        desc_str = f" ({desc})" if desc else ""
                         # 属性已含「状态」（"载体.载体状态"）时，运算符「状态 =」的
                         # 「状态」与属性名重复 → 只留「=」。裸实体 target
                         # （"文件导出任务"）不含「状态」，运算符保留。纯后缀判定，
@@ -968,18 +982,29 @@ def _generate_markdown(
             # When clause (single) — [action] 与 event 重复时省略方括号
             if when:
                 w = when
-                actor_str = f" by {w.get('actor')}" if w.get("actor") else ""
                 event_shown, action_core = _dedupe_when_action(
                     w.get("event", ""), w.get("action", "")
                 )
+                # 执行者前置作主语（"超级管理员启用标准库"），替代英文 " by "
+                # 后缀；event 已含执行者名时不重复前置。纯渲染，JSON actor 不动。
+                actor = w.get("actor") or ""
+                actor_pre = "" if not actor or actor in event_shown else actor
                 action_str = f" [{action_core}]" if action_core else ""
                 # 规则类用例（Type7 standalone BR）：When 行 `按规则"X"执行操作事件`
                 # 与 Then 的 [BR]X 正面期望同义反复（87/87 规则文本已完整重复在
                 # Then）。判定纯文本关系：event 匹配规则模板 且 引号内规则文本出现
                 # 在 Then 期望中 → 该行无独立信息，跳过。无硬编码规则词汇。
+                # A 修复（2026-12-10）：仅当已有可执行步骤（op_hints 非空）时才
+                # 丢弃 event——此前 Type8 全部无 hints，event 被丢后 When 段整体
+                # 消失，md 只剩 Then，用例不可执行。
                 then_text = " ".join(t.get("expectation", "") for t in thens)
                 m = re.match(r'^按规则"(.*)"执行操作事件$', event_shown.rstrip())
-                tautological_rule = bool(m) and m.group(1) in then_text
+                tautological_rule = bool(m) and m.group(1) in then_text and bool(when_steps)
+                # 模板尾缀「操作事件」（s1_generation "尝试违反规则操作事件"/
+                # "按规则"X"执行操作事件"）是模板机器味，渲染层剥掉「事件」二字。
+                # 须在 tautological_rule 判定之后——其正则锚定原文尾缀。纯渲染。
+                if event_shown.endswith("操作事件"):
+                    event_shown = event_shown[:-2]
                 # 操作提示先于 event，按执行顺序编成一张有序清单（序号代替
                 # "操作步骤N：" 标签）；无提示时 event 为第 1 步。
                 # When 行的 target（操作对象）不再前置——实体必在 Given/Then
@@ -987,7 +1012,7 @@ def _generate_markdown(
                 # "用户 修改角色" 被误读为执行者的歧义。
                 when_steps = [h for h in op_hints]
                 if not tautological_rule:
-                    when_steps.append(f"{event_shown}{actor_str}{action_str}")
+                    when_steps.append(f"{actor_pre}{event_shown}{action_str}")
                 if when_steps:
                     _sep_blank(lines)
                     lines.append("**When**")
@@ -1043,7 +1068,16 @@ def _generate_markdown(
         # Dependencies
         deps = s3.get("dependencies")
         if deps:
-            lines.append(f"**依赖**：{_safe_join([_display_id(x) for x in deps])}")
+            # E 修复（2026-12-10）：依赖行由裸 id 列表升级为带标题的执行序列
+            # （最深 7 层的前置链此前要执行者自己递归查）。temp_id 精确匹配，
+            # 实例引用回退基例 id。弱依赖不 gating 执行，保持原样。
+            title_by_id = {p.get("temp_id"): (p.get("title") or "") for p in procedures}
+            dep_parts = []
+            for x in deps:
+                did = _display_id(x)
+                t = title_by_id.get(x) or title_by_id.get(did) or ""
+                dep_parts.append(f"{did}（{t}）" if t else did)
+            lines.append(f"**依赖**（前置用例，按序执行）：{' → '.join(dep_parts)}")
         weak_deps = s3.get("weak_dependencies")
         if weak_deps:
             lines.append(f"**弱依赖**：{_safe_join([_display_id(x) for x in weak_deps])}")
@@ -1172,6 +1206,12 @@ def _build_clause_coverage(procedures: list[dict], coverage_model: dict) -> dict
     for ro in ros_flat:
         _extract_clauses_from_obj(ro, "id", "constraint_id")
 
+    # F4a: BR-xxx (constraint_id) → RO-BR-xxx (义务 id) 映射——embedded_brs /
+    # br_refs 记的是约束号, 条款归属挂在 RO 上。与 V10 v10:73 同构。
+    br_by_cid: dict[str, str] = {
+        ro.get("constraint_id"): ro["id"] for ro in ros_flat if ro.get("constraint_id")
+    }
+
     # Step 2: 建立 clause → source_ids 映射
     clause_to_source_ids: dict[str, set[str]] = {}
     for sid, clauses in source_id_to_clauses.items():
@@ -1184,6 +1224,19 @@ def _build_clause_coverage(procedures: list[dict], coverage_model: dict) -> dict
         proc_id = proc.get("temp_id", "")
         for sid in proc.get("source_ids", []):
             source_id_to_proc_ids.setdefault(sid, []).append(proc_id)
+        # F4a (2026-12-09): 断言嵌入的 BR 同样计为条款覆盖证据。此前只索引
+        # source_ids——经 _embed_brs 吸收进 thens 的 BR (embedded_brs /
+        # thens[].br_refs, 均为 BR-xxx 约束号) 对条款不可见, clause 3.6 等
+        # 报 uncovered 误报。映射语义与 V10 br_by_cid (v10:73) 同构。
+        for cid in list(proc.get("embedded_brs", []) or []):
+            ro_id = br_by_cid.get(cid)
+            if ro_id:
+                source_id_to_proc_ids.setdefault(ro_id, []).append(proc_id)
+        for then in proc.get("thens", []) or []:
+            for cid in (then.get("br_refs") or []):
+                ro_id = br_by_cid.get(cid)
+                if ro_id:
+                    source_id_to_proc_ids.setdefault(ro_id, []).append(proc_id)
 
     # Step 4: 组装 clause_coverage 输出
     clauses_output: dict[str, dict] = {}

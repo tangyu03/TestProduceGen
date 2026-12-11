@@ -1,0 +1,595 @@
+{
+  "verdict": "fail",
+  "skeleton_pass": false,
+  "blocker_failures": 3,
+  "warning_failures": 0,
+  "checks": [
+    {
+      "check_id": "V01",
+      "result": "fail",
+      "severity": "blocker",
+      "fail_count": 117,
+      "evidence": [
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-018.1",
+          "my_phase": 0,
+          "dep": "PROC-017.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-018.2",
+          "my_phase": 0,
+          "dep": "PROC-017.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-020.1",
+          "my_phase": 0,
+          "dep": "PROC-019.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-020.2",
+          "my_phase": 0,
+          "dep": "PROC-019.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-025.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-025.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-025.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-025.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-026.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-026.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-026.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-026.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-027.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-027.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-027.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-027.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-028.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-028.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-028.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-028.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-029.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-029.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-029.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-029.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-030.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-030.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-030.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-030.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-031.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-031.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-031.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-031.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-032.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-032.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-032.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-032.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-033.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-033.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-033.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-033.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-034.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-034.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-034.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-034.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-035.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-035.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-035.3",
+          "my_phase": 0,
+          "dep": "PROC-024.3",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-035.4",
+          "my_phase": 0,
+          "dep": "PROC-024.4",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-036.1",
+          "my_phase": 0,
+          "dep": "PROC-024.1",
+          "dep_phase": 1
+        },
+        {
+          "kind": "phase_inversion",
+          "temp_id": "PROC-036.2",
+          "my_phase": 0,
+          "dep": "PROC-024.2",
+          "dep_phase": 1
+        }
+      ],
+      "evidence_truncated": 67,
+      "suspected_stage": "S3",
+      "suspected_files": [
+        "nodes/s3_dependency.py",
+        "tools/graph_algo.py"
+      ],
+      "note": ""
+    },
+    {
+      "check_id": "V02",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S3",
+      "suspected_files": [
+        "nodes/s3_dependency.py",
+        "prompts/s1_prompt.py"
+      ],
+      "note": "守卫极性检查通过：无 guard_policies 被触发（所有 proc 的 givens 均未命中任何 guard 的 when_given_matches 条件），无违规项"
+    },
+    {
+      "check_id": "V03",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "动作归属检查通过：跨实体级联均使用 indirect_via，未直接操作从动实体"
+    },
+    {
+      "check_id": "V04",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P2",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/field_validation.py"
+      ],
+      "note": "case_spec readonly 字段证据 5 条不参与字段级保护(AI 生成未确认、含误标；见代码注释): ['内置用户（审计管理员、系统管理员、评审管理员、评审助理）', '打分权重配置表', '打分规则（评分细则）表', '角色（6个内置角色）', '项目级别评判表']"
+    },
+    {
+      "check_id": "V05",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S4",
+      "suspected_files": [
+        "nodes/s4_multi_instance.py",
+        "nodes/s0_topology.py"
+      ],
+      "note": "维度组合检查通过：实例化前 dimension_constraints 可达性剪枝无冲突"
+    },
+    {
+      "check_id": "V06",
+      "result": "skipped",
+      "severity": "warning",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S1",
+      "suspected_files": [
+        "nodes/s1_generation.py"
+      ],
+      "note": "model has no time-sensitive obligations"
+    },
+    {
+      "check_id": "V07",
+      "result": "pass",
+      "severity": "warning",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "empty_actor=0, unknown_actor=0, no_permission=0"
+    },
+    {
+      "check_id": "V08",
+      "result": "fail",
+      "severity": "blocker",
+      "fail_count": 7,
+      "evidence": [
+        {
+          "machine": "验证项目",
+          "state": "已还样",
+          "reason": "terminal state not at max phase",
+          "phase": 3,
+          "max_phase": 4
+        },
+        {
+          "machine": "验证项目",
+          "state": "无需还样",
+          "reason": "terminal state not at max phase",
+          "phase": 3,
+          "max_phase": 4
+        },
+        {
+          "machine": "验证项目",
+          "transition": "T-013",
+          "from": "待核查",
+          "to": "已核查",
+          "direction": "forward",
+          "phase_from": 3,
+          "phase_to": 3,
+          "reason": "forward transition must increase phase"
+        },
+        {
+          "machine": "验证项目",
+          "transition": "T-015",
+          "from": "已核查",
+          "to": "已发样",
+          "direction": "forward",
+          "phase_from": 3,
+          "phase_to": 1,
+          "reason": "forward transition must increase phase"
+        },
+        {
+          "machine": "验证项目",
+          "transition": "T-016",
+          "from": "待发样",
+          "to": "已发样",
+          "direction": "forward",
+          "phase_from": 4,
+          "phase_to": 1,
+          "reason": "forward transition must increase phase"
+        },
+        {
+          "machine": "验证项目",
+          "transition": "T-021",
+          "from": "待核查",
+          "to": "已核查",
+          "direction": "forward",
+          "phase_from": 3,
+          "phase_to": 3,
+          "reason": "forward transition must increase phase"
+        },
+        {
+          "machine": "缴费通知单",
+          "transition": "T-058",
+          "from": "未发送",
+          "to": "已发送",
+          "direction": "forward",
+          "phase_from": 0,
+          "phase_to": 0,
+          "reason": "forward transition must increase phase"
+        }
+      ],
+      "evidence_truncated": 0,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s2_sorting.py"
+      ],
+      "note": "spec hygiene: 验证项目.T-002: 环状机 forward 边（派生相位不递增），豁免单调检查 | 验证项目.T-004: 环状机 forward 边（派生相位不递增），豁免单调检查 | 验证项目.T-042: 环状机 forward 边（派生相位不递增），豁免单调检查 | 验证项目.T-043: 环状机 forward 边（派生相位不递增），豁免单调检查 | 报名记录.T-031: 环状机 forward 边（派生相位不递增），豁免单调检查 | 评价.T-062: 环状机 forward 边（派生相位不递增），豁免单调检查"
+    },
+    {
+      "check_id": "V09",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S4",
+      "suspected_files": [
+        "nodes/s4_multi_instance.py"
+      ],
+      "note": "去重检查通过：无重复 (givens,when,thens) 合并、单例实体未复制"
+    },
+    {
+      "check_id": "V10",
+      "result": "fail",
+      "severity": "blocker",
+      "fail_count": 2,
+      "evidence": [
+        {
+          "machine": "E-XM.预通知状态",
+          "missing_state": "已批准"
+        },
+        {
+          "machine": "E-BMJL.报名记录样品状态",
+          "missing_state": "已确认"
+        }
+      ],
+      "evidence_truncated": 0,
+      "suspected_stage": "P2",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "TO 72/72 | EO 74/74 | BR 42/42(embedded 11, xc_causal 23) | IT 0/0 | state_misses=2"
+    },
+    {
+      "check_id": "V11",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P1",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/s0_topology.py"
+      ],
+      "note": "composition_pairs=2 | phase_map=9 dims | gate_mirror_fails=0"
+    }
+  ],
+  "metrics": {
+    "case_total": 543,
+    "dedup_ratio": 1.0,
+    "guard_violations": 0,
+    "dangling_deps": 117,
+    "invalid_combos": 0,
+    "builtin_misuse": 0,
+    "coverage_misses": 2
+  },
+  "signature": "65b77e43757c"
+}

@@ -1,0 +1,36 @@
+critical 歧义（4 项），已输出中断 Schema: .ab_tmp/pt_srsv15_out.json
+回喂 JSON（glm5pr §5，投给 LLM 再生成）:
+[
+  {
+    "check": "C21",
+    "labels": [
+      "t04"
+    ],
+    "expected": "T-001 引用未映射的局部标签 't04'（INV-4）"
+  },
+  {
+    "check": "C21",
+    "labels": [
+      "t01"
+    ],
+    "expected": "T-004 引用未映射的局部标签 't01'（INV-4）"
+  },
+  {
+    "check": "C21",
+    "labels": [
+      "t42"
+    ],
+    "expected": "T-005 引用未映射的局部标签 't42'（INV-4）"
+  },
+  {
+    "check": "C21",
+    "labels": [
+      "t43"
+    ],
+    "expected": "T-005 引用未映射的局部标签 't43'（INV-4）"
+  }
+]
+  [1] AMB-VAL-001 [C21] T-001 引用未映射的局部标签 't04'（INV-4）
+  [2] AMB-VAL-002 [C21] T-004 引用未映射的局部标签 't01'（INV-4）
+  [3] AMB-VAL-003 [C21] T-005 引用未映射的局部标签 't42'（INV-4）
+  [4] AMB-VAL-004 [C21] T-005 引用未映射的局部标签 't43'（INV-4）

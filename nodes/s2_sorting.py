@@ -219,6 +219,21 @@ def s2_sorting_node(state: AgentState) -> dict:
                 return tl
         return 9  # unknown → sort last
 
+    # ── 维度业务序排名 (v15 评审⑧): 同实体同相位的跨维度平局裁决 ──
+    # 旧实现用维度名字符串序——Unicode 码点序 (发<报<费) 与业务无关, 曾致
+    # 发票开具排在报名/缴费之前。改用维度组内最小 gen_seq: Type1 的 gen_seq
+    # 即转换 tid 序 (文档抽取序≈业务叙事序), 辅助类型 gen_seq 是后续计数器
+    # 天然排后。哨兵用大整数而非 '￿' 字符串——graph_algo heapq 比较
+    # tuple(sort_key), Python3 int < str 抛 TypeError, 维度位必须全程同型。
+    dim_flow_rank: dict[tuple[str, str], int] = {}
+    for p in procedures:
+        _d = p.get("dimension", "") or ""
+        if _d:
+            _k = (p.get("entity", "") or "", _d)
+            _g = p.get("gen_seq", 0) or 0
+            if _g < dim_flow_rank.get(_k, 10 ** 9):
+                dim_flow_rank[_k] = _g
+
     for proc in procedures:
         s2 = proc.get("_S2_fields", {})
 
@@ -294,12 +309,12 @@ def s2_sorting_node(state: AgentState) -> dict:
         ent_rank = entity_order_rank.get(proc_entity, 900)
 
         # Dimension: empty dimension (T6 invalid / T7 rule / T9 field-validation)
-        # sorts AFTER all real dimensions within the same entity+phase, so
-        # "create main flow" (T1 with dimension) precedes "invalid delete" (T6
-        # without dimension). Using a high sentinel string achieves this
-        # without affecting real dimensions (any CJK str < '\uffff').
+        # sorts AFTER all real dimensions within the same entity+phase
+        # (sentinel 10**9 > \u4efb\u4f55\u7ef4\u5ea6\u7ec4\u6392\u540d). Real dimensions sort by
+        # dim_flow_rank (\u7ef4\u5ea6\u4e1a\u52a1\u5e8f, \u89c1\u4e0a) \u2014 \u540c\u5b9e\u4f53\u5185\u7ef4\u5ea6\u5148\u540e\u8ddf\u968f\u6587\u6863\u53d9\u4e8b\u5e8f.
         raw_dim = proc.get("dimension", "") or ""
-        dim_sort = raw_dim if raw_dim else "\uffff"
+        dim_sort = (dim_flow_rank.get((proc.get("entity", "") or "", raw_dim), 10 ** 9)
+                    if raw_dim else 10 ** 9)
 
         s2["sort_key"] = [
             s2.get("phase", 0),

@@ -1,0 +1,464 @@
+C:\Users\15831\Documents\code\TestProduceGen\srs_pipeline\model.py:486: UserWarning: branch target_transition='设计方案编制转换' (dimension='项目类型', entity='E-XM') 非正式号形态，语义回填无唯一候选（2 个），已记偏差(inferred=True)，P2 精确匹配将失败（走 all-values 兜底）
+  self._backfill_semantic_branch_tt()   # 3.3 回填：语义描述→精确 tid，须在钩子前
+C:\Users\15831\Documents\code\TestProduceGen\srs_pipeline\model.py:486: UserWarning: branch target_transition='受理用户测量审核报名转换' (dimension='项目类型', entity='E-XM') 非正式号形态，语义回填无唯一候选（2 个），已记偏差(inferred=True)，P2 精确匹配将失败（走 all-values 兜底）
+  self._backfill_semantic_branch_tt()   # 3.3 回填：语义描述→精确 tid，须在钩子前
+[WARNING] C02: E-XM.预通知状态 非终态[退回]无出边（4.4①）
+[WARNING] C02: E-XM.预通知状态 非终态[已批准]无出边（4.4①）
+[WARNING] C02: E-BMJL.报名记录状态 非终态[报名退回]无出边（4.4①）
+[WARNING] C02: E-BMJL.报名记录样品状态 非终态[已收样]无出边（4.4①）
+[WARNING] C02: E-BMJL.报名记录样品状态 非终态[已确认]无出边（4.4①）
+[WARNING] C05: 分支维度[评分方式]: 在 transitions 层无体现。修法：有 branch 转换则补 traits=['branch']；若属纯计算/展示/筛选型，在 impact_scope 注明 '纯计算/纯展示/纯筛选' 等字样。示例：impact_scope='…；纯筛选型，不影响任何状态流转'
+[WARNING] C09: 同起讫转换动作不一致：编制结果报告 / 编制结果通知单 (T-007)
+[WARNING] C09: 同起讫转换动作不一致：记录归档 / 项目验收总结 (T-009)
+[WARNING] C09: 同起讫转换动作不一致：参加者测试与结果提交 / 参加者测试与结果提交，返样 (T-018)
+[WARNING] C09: 同起讫转换动作不一致：参加者测试与结果提交 / 参加者测试与结果提交，返样 (T-028)
+[WARNING] C09: 同起讫转换动作不一致：编制结果报告 / 编制结果通知单 (T-032)
+[WARNING] C12: E-XM.设计方案编制: crud 操作命中多条候选转换 [T-001、T-004]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-001；T-004")
+[WARNING] C12: E-XM.能力验证计划发布: crud 操作命中多条候选转换 [T-002、T-035]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-002；T-035")
+[WARNING] C12: E-XM.受理用户测量审核报名: crud 操作命中多条候选转换 [T-003、T-036]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-003；T-036")
+[WARNING] C12: E-XM.能力验证预通知: crud 操作命中多条候选转换 [T-005、T-006、T-040、T-041]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-005；T-006；T-040；T-041")
+[WARNING] C12: E-XM.审核预通知: crud 操作命中多条候选转换 [T-038、T-039]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-038；T-039")
+[WARNING] C12: 无状态操作疑似误入 transitions（铁律13） (E-XM.接收能力验证计划并确认)
+[WARNING] C12: E-XM.样品核查: crud 操作命中多条候选转换 [T-013、T-014]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-013；T-014")
+[WARNING] C12: E-XM.样品领用登记: crud 操作命中多条候选转换 [T-006、T-011、T-012、T-037]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-006；T-011；T-012；T-037")
+[WARNING] C12: E-XM.样品发放,作业指导书发送: crud 操作命中多条候选转换 [T-015、T-016]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-015；T-016")
+[WARNING] C12: 无状态操作疑似误入 transitions（铁律13） (E-XM.编制结果报告)
+[WARNING] C12: 无状态操作疑似误入 transitions（铁律13） (E-XM.编制结果通知单)
+[WARNING] C12: E-BMJL.受理用户测量审核报名: crud 操作命中多条候选转换 [T-022、T-023、T-047、T-051]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-022；T-023；T-047；T-051")
+[WARNING] C12: E-BMJL.报名审核: crud 操作命中多条候选转换 [T-025、T-026]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-025；T-026")
+[WARNING] C12: E-LAB.修改实验室信息: crud 操作命中多条候选转换 [T-064、T-065]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-064；T-065")
+[WARNING] C12: E-LAB.实验室审核: crud 操作命中多条候选转换 [T-066、T-067]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-066；T-067")
+[WARNING] C12: E-BZ.停用标准库: crud 操作命中多条候选转换 [T-071、T-072]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-071；T-072")
+[WARNING] C12: E-BZ.启用标准库: crud 操作命中多条候选转换 [T-071、T-072]。修法：合并入口类，人工在 comment 指定对应转换。示例：note=N(..., comment="对应转换 T-071；T-072")
+[WARNING] C13: backward 但 to 索引不小于 from，且未注明环状机/语义优先 (T-024)
+[WARNING] C13: backward 但 to 索引不小于 from，且未注明环状机/语义优先 (T-026)
+[WARNING] C13: backward 但 to 索引不小于 from，且未注明环状机/语义优先 (T-030)
+[WARNING] C13: backward 但 to 索引不小于 from，且未注明环状机/语义优先 (T-038)
+[WARNING] C13: backward 但 to 索引不小于 from，且未注明环状机/语义优先 (T-067)
+[WARNING] C16: E-XM.项目状态 状态[待开始]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.项目状态 状态[报名中]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.项目状态 状态[进行中]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.项目状态 状态[报告审核中]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.项目状态 状态[已结束]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.样品状态 状态[待核查]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.样品状态 状态[已核查]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.样品状态 状态[待发样]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-XM)
+[WARNING] C16: E-XM.样品状态 状态[已发样]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-XM)
+[WARNING] C16: E-XM.样品状态 状态[已还样]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-XM)
+[WARNING] C16: E-XM.样品状态 状态[无需还样]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-XM)
+[WARNING] C16: E-XM.预通知状态 状态[未发送]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.预通知状态 状态[待确认]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.预通知状态 状态[退回]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.预通知状态 状态[已审核]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.预通知状态 状态[已批准]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-XM)
+[WARNING] C16: E-XM.预通知状态 状态[已发送]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-XM)
+[WARNING] C16: E-XM.预通知状态 状态[已确认]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-XM)
+[WARNING] C16: E-BMJL.报名记录状态 状态[报名待审核]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录状态 状态[报名退回]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录状态 状态[报名成功]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录状态 状态[结果待提交]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录状态 状态[结果已提交]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录状态 状态[结果退回修改]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录状态 状态[报告/证书审核中]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录状态 状态[报告/证书已发布]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录状态 状态[已撤销]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录样品状态 状态[待发样]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录样品状态 状态[待收样]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录样品状态 状态[已收样]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.报名记录样品状态 状态[已确认]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.费用状态 状态[待缴费]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.费用状态 状态[已缴费]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.发票状态 状态[待开票]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-BMJL.发票状态 状态[已开票]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-BMJL)
+[WARNING] C16: E-JFTZ.缴费通知单状态 状态[未发送]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-JFTZ)
+[WARNING] C16: E-JFTZ.缴费通知单状态 状态[已发送]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-JFTZ)
+[WARNING] C16: E-PJ.评价状态 状态[待评价]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-PJ)
+[WARNING] C16: E-PJ.评价状态 状态[评价中]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-PJ)
+[WARNING] C16: E-PJ.评价状态 状态[已确认]原文无逐字状态名，但已在 inferred 声明为合理推断 (E-PJ)
+[WARNING] C16: E-LAB.实验室状态 状态[退回修改]不在原文枚举行中（全文其他位置出现，请确认是推断值） (E-LAB)
+[WARNING] C17: 结构关系 E-XM→E-PJ 为 composition+business_ownership，但 B 有独立创建流程[T-059]且不满足 (c)（type=core，有 dependent=False，comp_frms=['E-BMJL', 'E-XM']），疑似应判 (d) reference+configuration_source（Step 2） (新建项目时选择评价人员即建立项目评价，评价组长对最终结果进行确认（§20.7.1）)
+[WARNING] C22: 角色[授权签字人]在 transitions.role 0 次（crud-only 可接受，INV-1）
+[WARNING] C22: 角色[实验室负责人]在 transitions.role 0 次（crud-only 可接受，INV-1）
+[WARNING] C22: 角色[统计人员]: 名含转换动词但 transitions.role 0 次。修法：若确无转换职责，在相关 note 说明理由
+[WARNING] C22: 角色[系统管理人员]在 transitions.role 0 次（crud-only 可接受，INV-1）
+[WARNING] C22: 角色[公众客户]在 transitions.role 0 次（crud-only 可接受，INV-1）
+[WARNING] C22: 角色[财务人员]在 transitions.role 0 次（crud-only 可接受，INV-1）
+[WARNING] C28: BR-012: 挂 '项目类型' 但文本无该维度名/分支值钩子（挂错疑似）。修法：复核归属：desc/note 补分支钩子，或改挂正确维度
+[WARNING] C28: BR-013: 挂 '项目类型' 但文本无该维度名/分支值钩子（挂错疑似）。修法：复核归属：desc/note 补分支钩子，或改挂正确维度
+[WARNING] C31: 分支维度[项目类型] 值[能力验证] 的 target_transition「设计方案编制转换」: 语义回填无唯一候选（ambiguous:2），已记偏差(inferred=True)，P2 精确匹配将失败（走 all-values 兜底）。修法：改写描述为动作词锚定形态（如「xxx转换（frm变为to）」），使其唯一命中该维度实体的转换
+[WARNING] C31: 分支维度[项目类型] 值[测量审核] 的 target_transition「受理用户测量审核报名转换」: 语义回填无唯一候选（ambiguous:2），已记偏差(inferred=True)，P2 精确匹配将失败（走 all-values 兜底）。修法：改写描述为动作词锚定形态（如「xxx转换（frm变为to）」），使其唯一命中该维度实体的转换
+[WARNING] J1: Step4 invalid: add_invalid 零调用且登记册无豁免。修法：原文无明文禁止的状态转换时，在裁决登记册写豁免条目 (add_invalid)
+[WARNING] J2: prohibit_keyword['不可恢复']: 未在带 source_ref 的产物内容中定位。修法：核对原文；保留时在 BR/precondition/invalid 内容中保留原句并携带 source_ref (不可恢复)
+[WARNING] J2: prohibit_keyword['不允许从']: 未在带 source_ref 的产物内容中定位。修法：核对原文；保留时在 BR/precondition/invalid 内容中保留原句并携带 source_ref (不允许从)
+[WARNING] J2: prohibit_keyword['不可以从']: 未在带 source_ref 的产物内容中定位。修法：核对原文；保留时在 BR/precondition/invalid 内容中保留原句并携带 source_ref (不可以从)
+[WARNING] J5: E-XM.技术主管审核报告: 状态迁移 op 的 linked_transitions 与 link_op_transition 均为空。修法：补 link_op_transition；确属属性操作则在 note.comment 写'无对应转换'及理由 (技术主管审核报告)
+[WARNING] J5: E-PJ.完善测试项目及评价细则: 状态迁移 op 的 linked_transitions 与 link_op_transition 均为空。修法：补 link_op_transition；确属属性操作则在 note.comment 写'无对应转换'及理由 (完善测试项目及评价细则)
+[WARNING] J8: T-005: 聚合/记录动作 '能力验证预通知' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值) (T-005)
+[WARNING] J8: T-040: 聚合/记录动作 '能力验证预通知' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值) (T-040)
+[WARNING] J8: T-041: 聚合/记录动作 '能力验证预通知' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值) (T-041)
+[WARNING] J8: T-042: 聚合/记录动作 '能力验证预通知' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值) (T-042)
+[WARNING] J8: T-043: 聚合/记录动作 '能力验证预通知' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值) (T-043)
+[WARNING] J8: T-021: 聚合/记录动作 '结果报告回收' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值) (T-021)
+[WARNING] J8: T-025: 聚合/记录动作 '报名审核' 的聚合行缺 E-JFTZ state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值) (T-025)
+[WARNING] J8: T-026: 聚合/记录动作 '报名审核' 的聚合行缺 E-JFTZ state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值) (T-026)
+[WARNING] J12: T-001: action '设计方案编制' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-001)
+[WARNING] J12: T-004: action '设计方案编制' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-004)
+[WARNING] J12: T-005: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-005)
+[WARNING] J12: T-042: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-042)
+[WARNING] J12: T-005: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-005)
+[WARNING] J12: T-043: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-043)
+[WARNING] J12: T-040: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-040)
+[WARNING] J12: T-042: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-042)
+[WARNING] J12: T-040: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-040)
+[WARNING] J12: T-043: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-043)
+[WARNING] J12: T-041: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-041)
+[WARNING] J12: T-042: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-042)
+[WARNING] J12: T-041: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-041)
+[WARNING] J12: T-043: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results (T-043)
+[WARNING] J13: T-013: 平行流程 E-XM.样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-013)
+[WARNING] J13: T-014: 平行流程 E-XM.样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-014)
+[WARNING] J13: T-015: 平行流程 E-XM.样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-015)
+[WARNING] J13: T-016: 平行流程 E-XM.样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-016)
+[WARNING] J13: T-024: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-024)
+[WARNING] J13: T-027: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-027)
+[WARNING] J13: T-028: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-028)
+[WARNING] J13: T-030: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-030)
+[WARNING] J13: T-031: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-031)
+[WARNING] J13: T-034: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-034)
+[WARNING] J13: T-044: 平行流程 E-XM.预通知状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-044)
+[WARNING] J13: T-045: 平行流程 E-XM.预通知状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-045)
+[WARNING] J13: T-048: 平行流程 E-BMJL.报名记录样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-048)
+[WARNING] J13: T-049: 平行流程 E-BMJL.报名记录样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-049)
+[WARNING] J13: T-052: 平行流程 E-BMJL.费用状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-052)
+[WARNING] J13: T-055: 平行流程 E-BMJL.发票状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-055)
+[WARNING] J13: T-058: 平行流程 E-JFTZ.缴费通知单状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环 (T-058)
+[WARNING] J20: T-026: direction='backward' 与规则推导 'forward' 不一致（报名待审核→报名退回，action='报名审核'）。修法：改为 forward；确属语义冲突则保留并在 comment 写「序判X，语义backward（理由）」 (T-026)
+[WARNING] J20: T-030: direction='backward' 与规则推导 'forward' 不一致（结果已提交→结果退回修改，action='结果报告回收'）。修法：改为 forward；确属语义冲突则保留并在 comment 写「序判X，语义backward（理由）」 (T-030)
+[WARNING] J20: T-067: direction='backward' 与规则推导 'forward' 不一致（待审核→退回修改，action='实验室审核'）。修法：改为 forward；确属语义冲突则保留并在 comment 写「序判X，语义backward（理由）」 (T-067)
+[WARNING] J21: E-XM: tags=['approvable', 'collaborative', 'multi-state'] 与推导 ['collaborative', 'configurable', 'multi-state'] 不一致（应删=无，应补=['configurable']）。修法：按 tags 判据修正 (E-XM)
+[WARNING] J21: E-JFTZ: tags=[] 与推导 ['collaborative'] 不一致（应删=无，应补=['collaborative']）。修法：按 tags 判据修正 (E-JFTZ)
+[WARNING] J21: E-LAB: tags=['approvable'] 与推导 ['collaborative'] 不一致（应删=无，应补=['collaborative']）。修法：按 tags 判据修正 (E-LAB)
+[FIX    ] C04: 补镜像 XC-002（源自 T-007 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-003（源自 T-008 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-004（源自 T-011 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-005（源自 T-015 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-006（源自 T-016 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-007（源自 T-017 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-008（源自 T-018 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-009（源自 T-019 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-010（源自 T-020 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-011（源自 T-027 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-012（源自 T-046 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-013（源自 T-050 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-014（源自 T-053 的跨实体前置条件）
+[FIX    ] C04: 补镜像 XC-015（源自 T-060 的跨实体前置条件）
+[FIX    ] C12: 未命中候选，自动标注 E-XM.授权签字人批准 为属性操作
+[FIX    ] C12: 未命中候选，自动标注 E-XM.编制证书 为属性操作
+[FIX    ] C12: 未命中候选，自动标注 E-XM.实验室负责人批准证书 为属性操作
+[FIX    ] C12: 自动回填 E-XM.项目验收总结 → T-009
+[FIX    ] C12: 自动回填 E-XM.记录归档 → T-010
+[FIX    ] C12: 自动回填 E-BMJL.撤销报名 → T-024
+[FIX    ] C12: 自动回填 E-BMJL.缴费 → T-052
+[FIX    ] C12: 自动回填 E-BMJL.发票开具 → T-055
+[FIX    ] C12: 自动回填 E-BMJL.参加者测试与结果提交 → T-028
+[FIX    ] C12: 自动回填 E-BMJL.参加者测试与结果提交，返样 → T-029
+[FIX    ] C12: 自动回填 E-BMJL.结果报告回收 → T-030
+[FIX    ] C12: 自动回填 E-BMJL.提交结果报告 → T-031
+[FIX    ] C12: 自动回填 E-BMJL.发放结果报告和证书 → T-034
+[FIX    ] C12: 自动回填 E-BMJL.接收样品 → T-049
+[FIX    ] C12: 未命中候选，自动标注 E-BMJL.修改财务备注 为属性操作
+[FIX    ] C12: 未命中候选，自动标注 E-PJ.评价 为属性操作
+[FIX    ] C12: 自动回填 E-PJ.结果确认 → T-061
+[FIX    ] C12: 自动回填 E-PJ.退回修改 → T-062
+[FIX    ] C12: 自动回填 E-LAB.新增实验室信息 → T-063
+[FIX    ] C12: 自动回填 E-LAB.停用实验室 → T-068
+[FIX    ] C12: 自动回填 E-LAB.启用实验室 → T-069
+[FIX    ] C12: 自动回填 E-BZ.新增标准库 → T-070
+[FIX    ] C12: 未命中候选，自动标注 E-BZ.修改标准库 为属性操作
+[FIX    ] C12: 未命中候选，自动标注 E-BZ.删除标准库 为属性操作
+[FIX    ] C12: 未命中候选，自动标注 E-CS.新增测试项 为属性操作
+[FIX    ] C12: 未命中候选，自动标注 E-CS.修改测试项 为属性操作
+[FIX    ] C12: 未命中候选，自动标注 E-CS.删除测试项 为属性操作
+[FIX    ] C12: 未命中候选，自动标注 E-JFJL.缴费单退款 为属性操作
+[FIX    ] C12: 未命中候选，自动标注 E-TASK.批量审核 为属性操作
+校验完成: 0 error / 136 warning / 43 autofix
+评审队列 10 项:
+  - [br_gap] 限制性语句未收录: 时在线用户数；并发 100 时，每个页面响应时间…
+  - [br_gap] 限制性语句未收录: 平台运行必须稳定、可靠，并能够充分理解和把握信息…
+  - [br_gap] 限制性语句未收录: 平台必须具有统一的接口，并与其他软件进行数据无损…
+  - [br_gap] 限制性语句未收录: 操作完成时有统一规范的提示信息，例如删除操作时，…
+  - [br_gap] 限制性语句未收录: #### 退回修改：选择此选项，必须填写“审核意…
+  - [br_gap] 限制性语句未收录: #### 接收人1：数据列表，选填。显示所有接收…
+  - [br_gap] 限制性语句未收录: #### 接收人1：数据列表，必填。显示所有接收…
+  - [br_gap] 限制性语句未收录: ## 项目信息展示区：展示项目基础信息包括项目编…
+  - [br_gap] 限制性语句未收录: ### 新增：按钮，点击可打开测试项目新增表单弹…
+  - [br_gap] 限制性语句未收录: ### 项目信息：项目编号、项目名称、子领域、评…
+回喂 JSON（glm5pr §5，契约校验 51 项 + 分支回填偏差 2 项，投给 LLM 再生成）:
+[
+  {
+    "check": "J1",
+    "labels": [],
+    "expected": "Step4 invalid: add_invalid 零调用且登记册无豁免。修法：原文无明文禁止的状态转换时，在裁决登记册写豁免条目"
+  },
+  {
+    "check": "J2",
+    "labels": [],
+    "expected": "prohibit_keyword['不可恢复']: 未在带 source_ref 的产物内容中定位。修法：核对原文；保留时在 BR/precondition/invalid 内容中保留原句并携带 source_ref"
+  },
+  {
+    "check": "J2",
+    "labels": [],
+    "expected": "prohibit_keyword['不允许从']: 未在带 source_ref 的产物内容中定位。修法：核对原文；保留时在 BR/precondition/invalid 内容中保留原句并携带 source_ref"
+  },
+  {
+    "check": "J2",
+    "labels": [],
+    "expected": "prohibit_keyword['不可以从']: 未在带 source_ref 的产物内容中定位。修法：核对原文；保留时在 BR/precondition/invalid 内容中保留原句并携带 source_ref"
+  },
+  {
+    "check": "J5",
+    "labels": [],
+    "expected": "E-XM.技术主管审核报告: 状态迁移 op 的 linked_transitions 与 link_op_transition 均为空。修法：补 link_op_transition；确属属性操作则在 note.comment 写'无对应转换'及理由"
+  },
+  {
+    "check": "J5",
+    "labels": [],
+    "expected": "E-PJ.完善测试项目及评价细则: 状态迁移 op 的 linked_transitions 与 link_op_transition 均为空。修法：补 link_op_transition；确属属性操作则在 note.comment 写'无对应转换'及理由"
+  },
+  {
+    "check": "J8",
+    "labels": [],
+    "expected": "T-005: 聚合/记录动作 '能力验证预通知' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值)"
+  },
+  {
+    "check": "J8",
+    "labels": [],
+    "expected": "T-040: 聚合/记录动作 '能力验证预通知' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值)"
+  },
+  {
+    "check": "J8",
+    "labels": [],
+    "expected": "T-041: 聚合/记录动作 '能力验证预通知' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值)"
+  },
+  {
+    "check": "J8",
+    "labels": [],
+    "expected": "T-042: 聚合/记录动作 '能力验证预通知' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值)"
+  },
+  {
+    "check": "J8",
+    "labels": [],
+    "expected": "T-043: 聚合/记录动作 '能力验证预通知' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值)"
+  },
+  {
+    "check": "J8",
+    "labels": [],
+    "expected": "T-021: 聚合/记录动作 '结果报告回收' 的聚合行缺 E-BMJL state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值)"
+  },
+  {
+    "check": "J8",
+    "labels": [],
+    "expected": "T-025: 聚合/记录动作 '报名审核' 的聚合行缺 E-JFTZ state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值)"
+  },
+  {
+    "check": "J8",
+    "labels": [],
+    "expected": "T-026: 聚合/记录动作 '报名审核' 的聚合行缺 E-JFTZ state_ref 门禁。修法：在聚合行前置补 state_ref(child,record_dimension,记录行前置值)"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-001: action '设计方案编制' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-004: action '设计方案编制' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-005: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-042: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-005: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-043: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-040: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-042: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-040: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-043: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-041: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-042: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-041: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J12",
+    "labels": [],
+    "expected": "T-043: action '能力验证预通知' 跨互斥分支且 from 不同，缺 note.doc_identity。修法：在 note 补本分支实义单据身份，并限定 expected_results"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-013: 平行流程 E-XM.样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-014: 平行流程 E-XM.样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-015: 平行流程 E-XM.样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-016: 平行流程 E-XM.样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-024: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-027: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-028: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-030: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-031: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-034: 平行流程 E-BMJL.报名记录状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-044: 平行流程 E-XM.预通知状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-045: 平行流程 E-XM.预通知状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-048: 平行流程 E-BMJL.报名记录样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-049: 平行流程 E-BMJL.报名记录样品状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-052: 平行流程 E-BMJL.费用状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-055: 平行流程 E-BMJL.发票状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J13",
+    "labels": [],
+    "expected": "T-058: 平行流程 E-JFTZ.缴费通知单状态 的推进转换未声明 branch_values。修法：按所属分支补 branch_values，避免另一分支相位链成环"
+  },
+  {
+    "check": "J20",
+    "labels": [],
+    "expected": "T-026: direction='backward' 与规则推导 'forward' 不一致（报名待审核→报名退回，action='报名审核'）。修法：改为 forward；确属语义冲突则保留并在 comment 写「序判X，语义backward（理由）」"
+  },
+  {
+    "check": "J20",
+    "labels": [],
+    "expected": "T-030: direction='backward' 与规则推导 'forward' 不一致（结果已提交→结果退回修改，action='结果报告回收'）。修法：改为 forward；确属语义冲突则保留并在 comment 写「序判X，语义backward（理由）」"
+  },
+  {
+    "check": "J20",
+    "labels": [],
+    "expected": "T-067: direction='backward' 与规则推导 'forward' 不一致（待审核→退回修改，action='实验室审核'）。修法：改为 forward；确属语义冲突则保留并在 comment 写「序判X，语义backward（理由）」"
+  },
+  {
+    "check": "J21",
+    "labels": [],
+    "expected": "E-XM: tags=['approvable', 'collaborative', 'multi-state'] 与推导 ['collaborative', 'configurable', 'multi-state'] 不一致（应删=无，应补=['configurable']）。修法：按 tags 判据修正"
+  },
+  {
+    "check": "J21",
+    "labels": [],
+    "expected": "E-JFTZ: tags=[] 与推导 ['collaborative'] 不一致（应删=无，应补=['collaborative']）。修法：按 tags 判据修正"
+  },
+  {
+    "check": "J21",
+    "labels": [],
+    "expected": "E-LAB: tags=['approvable'] 与推导 ['collaborative'] 不一致（应删=无，应补=['collaborative']）。修法：按 tags 判据修正"
+  },
+  {
+    "check": "BRANCH_TT_DEVIATION",
+    "labels": [],
+    "expected": "分支维度[项目类型] 值[能力验证] 的 target_transition 语义描述「设计方案编制转换」回填无唯一候选（ambiguous:2）。修法：改写描述为动作词锚定形态（如「xxx转换（frm变为to）」），使其唯一命中该维度实体的转换，勿用裸状态名或歧义动作词。"
+  },
+  {
+    "check": "BRANCH_TT_DEVIATION",
+    "labels": [],
+    "expected": "分支维度[项目类型] 值[测量审核] 的 target_transition 语义描述「受理用户测量审核报名转换」回填无唯一候选（ambiguous:2）。修法：改写描述为动作词锚定形态（如「xxx转换（frm变为to）」），使其唯一命中该维度实体的转换，勿用裸状态名或歧义动作词。"
+  }
+]
+输出: .ab_tmp/pt_srsv15_out.json | consistency_check=warnings

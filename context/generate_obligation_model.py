@@ -286,21 +286,84 @@ eo_atc_counter = 0
 eo_cru_counter = 0
 
 # 1.1 EO-ATC
-# P1 属性字段本身不携带章节信息，但属性所属实体的操作（op）携带 source_ref
-# （如 "4.6 项目管理"）。透传实体首条操作的 source_ref 作为该配置属性覆盖
-# 需求的章节定位。数据驱动：不硬编码任何实体/章节。
-def _entity_config_section_ref(e):
+# P1 属性字段本身不携带章节信息。三级锚定（v15 评审④）：
+#   ① 属性 desc 内嵌 §号（P1 属性 desc 惯例 "能力验证/测量审核（§20.8.3.1下拉选项）"）
+#   ② 属性名出现在某 op 的名称/表单字段/期望结果 → 该 op 的 source_ref（数据驱动定位）
+#   ③ 兜底：实体首操作的 source_ref（旧行为，多 op 实体上可能与属性章节不符）
+# 数据驱动：不硬编码任何实体/章节。
+def _entity_config_section_ref(e, attr=None):
+    # ① 属性 desc 的 §号直取——最贴近属性定义章节
+    if attr:
+        m = re.search(r'§\s*([0-9]+(?:\.[0-9]+)+)', str(attr.get("desc", "")))
+        if m:
+            return m.group(1), "①desc§号"
+        aname = str(attr.get("name", ""))
+        # ② 属性名命中 op 的名称/表单字段/期望结果 → 该 op 的章节
+        if aname:
+            for op in e.get("operations", []):
+                if not isinstance(op, dict) or not op.get("source_ref"):
+                    continue
+                blob = " ".join(
+                    [str(op.get("name", ""))]
+                    + [str(x) for x in (op.get("form_fields") or [])]
+                    + [str(x) for x in (op.get("expected_results") or [])])
+                if aname in blob:
+                    return op["source_ref"], "②op命中"
+    # ③ 兜底：实体首操作
     for op in e.get("operations", []):
         if isinstance(op, dict) and op.get("source_ref"):
-            return op["source_ref"]
-    return None
+            return op["source_ref"], "③首操作兜底"
+    return None, "无"
+
+
+# v15 评审⑦: 属性宿主解析——验证点由"值在哪儿被决定"的结构证据决定，不再
+# 无条件合成"修改X为Y"。三种宿主模式（全部结构证据，无数据改动）：
+#   creation_branch: 属性是本实体的分支维度，且分支 target_transition（P1
+#     Step3.3 已回填精确 tid）全部为该实体 from=None 的创建转换 → 值在出生
+#     时定型（如 项目类型→T-001/T-003），验证点=创建流程字段生效，S1 不生成
+#     独立用例、EO 改挂创建案
+#   op: 某操作名称/表单字段/期望结果含属性名 → 运行期维护入口真实存在，S1
+#     用该操作的真实动作生成用例
+#   none: 无宿主 → 无真实改值动作，不产 EO-ATC（合成用例会在 UI 上不可执行）
+_p1_trans_index = {t.get("id"): t
+                   for t in (p1.get("state_and_flow", {}).get("transitions") or [])}
+
+def _entity_config_host(e, attr):
+    aname = str(attr.get("name", ""))
+    bd = next((b for b in p1_bd
+               if b.get("entity") == e["id"] and b.get("dimension") == aname), None)
+    if bd:
+        tids = [b.get("target_transition") for b in (bd.get("branches") or [])
+                if b.get("target_transition")]
+        if tids and all(
+                tid in _p1_trans_index
+                and (_p1_trans_index[tid] or {}).get("entity") == e["id"]
+                and (_p1_trans_index[tid] or {}).get("from") is None
+                for tid in tids):
+            return {"host_mode": "creation_branch", "creation_tids": tids}
+    for op in e.get("operations", []):
+        if not isinstance(op, dict):
+            continue
+        blob = " ".join(
+            [str(op.get("name", ""))]
+            + [str(x) for x in (op.get("form_fields") or [])]
+            + [str(x) for x in (op.get("expected_results") or [])])
+        if aname and aname in blob:
+            return {"host_mode": "op", "host_op_name": op.get("name", "")}
+    return {"host_mode": "none"}
 
 
 for e in p1["domain_model"]["entities"]:
     for attr in e.get("attributes", []):
         if attr.get("is_config") is True:
+            host = _entity_config_host(e, attr)
+            if host["host_mode"] == "none":
+                add_judgment("EO-ATC host",
+                             f"{e['id']}.{attr['name']} 无宿主（非分支定型、无表单操作命中），"
+                             "不产 EO-ATC——无真实改值动作，合成用例会在 UI 上不可执行")
+                continue
             eo_atc_counter += 1
-            attr_src = _entity_config_section_ref(e)
+            attr_src, attr_tier = _entity_config_section_ref(e, attr)
             eo = {
                 "id": f"EO-ATC-{eo_atc_counter:03d}",
                 "type": "attribute_config",
@@ -314,11 +377,21 @@ for e in p1["domain_model"]["entities"]:
                 "dimension": None,
                 "from": None,
                 "to": None,
-                "source_ref": attr_src  # P1 属性无章节，透传实体首条操作的 source_ref
+                "source_ref": attr_src,  # P1 属性无章节字段，三级锚定（见上）
+                "host_mode": host["host_mode"],
             }
+            if host["host_mode"] == "op":
+                eo["host_op_name"] = host["host_op_name"]
+                eo["suggested_action"] = (
+                    f"经操作「{host['host_op_name']}」验证{attr['name']}取值生效（{attr['desc']}）")
+            if host["host_mode"] == "creation_branch":
+                eo["host_creation_tids"] = host["creation_tids"]
+                eo["suggested_action"] = (
+                    f"在{e['name']}创建流程中验证{attr['name']}取值生效（{attr['desc']}）")
             entity_obligations.append(eo)
             add_judgment("EO-ATC source_ref",
-                         f"{eo['id']} P1 属性无 source_ref 字段，透传实体首条操作 source_ref={attr_src}")
+                         f"{eo['id']} P1 属性无 source_ref 字段，锚定[{attr_tier}] "
+                         f"source_ref={attr_src}；宿主={host['host_mode']}")
 
 # 1.2 EO-CRU (all categories, no filter at this step)
 for e in p1["domain_model"]["entities"]:
@@ -367,7 +440,14 @@ for e in p1["domain_model"]["entities"]:
         #   - stage_hint: file/数据类 EO 的阶段挂载提示。无状态前置的操作
         #     此前一律锚定对象创建态（上传证书被钉死在"待开始"——排序问题
         #     2 的根因）。数据驱动；无 hint 时行为与旧版一致。
+        #   - role（2026-12-10）: P1 op.note.role 的授权角色透传。此前在 P2
+        #     边界被丢弃，S1 Type3/6 用例 when.actor 无源可取（59/135 缺
+        #     actor 的根因）。取首元素与 TO.role 字符串形状一致；协作角色
+        #     语义已由 P1 note.comment 承载，不在此复制。
         if isinstance(op, dict):
+            _roles = (op.get("note") or {}).get("role")
+            if _roles:
+                eo["role"] = _roles[0] if isinstance(_roles, list) else _roles
             _lt = op.get("linked_transitions")
             if _lt:
                 eo["linked_transitions"] = list(_lt)
@@ -1714,26 +1794,67 @@ for _to in transition_obligations:
     _to["expected_results"] = []
     add_judgment("cross_dim_init_merge", f"{_to['id']} 跨维度初始化联动并入 {_parent['id']}")
 
-# 2.5b CRUD 初始化去重：crud 操作若与某"初始化转换"(from=None, 同 entity+action)
-# 的 expected_results 逐条被转换 er 文本包含 → 标 covered_by，S1 跳过独立用例。
-# 双重约束（初始化转换 + er 文本包含）保证只回收被完全覆盖的冗余 CRUD；
-# 转换 er 只是 CRUD er 子集（如"添加成功"未在转换中出现）时保留 CRUD，不误删。
+# 2.5b CRUD 同动作去重（2026-12-10 扩展）：crud 操作若与一组"同动作转换"
+# （任意 from、跨实体，排除 merged_into）断言同一批状态结果 → 标 covered_by，
+# S1 跳过独立用例。原规则只认初始化转换 + er 文本严格包含，同动作的推进转换
+# （启用→停用、报名待审核→报名成功…）产生的同动作冗余 CRUD 全部漏回收。
+# 条目级覆盖判定（三选一，保守不误删——任一条目不被覆盖则保留整个 CRUD）：
+#   (a) er 文本被组内转换 er 并集包含（原判据，推广到任意 from）；
+#   (b) 或拆分包含：按"或/／"拆分后每个备选均被并集包含
+#       （"报名成功或报名退回"拆开后分别落 T-025/T-026）；
+#   (c) 状态生产判定：条目提及的已知状态名（state_to_entities 全局索引，
+#       最长匹配）均被同动作转换生产到（to=）——解决换词不换义的 paraphrase
+#       （"修改提交后重新进入审核" vs "修改后重新提交审核"，文本包含必挂）。
+# 不回收（保持用例独立价值）：
+#   - 文件/行为产物（"证书生成""报告、结果通知生成"——不提及已知状态且文本
+#     不在并集）→ 编制证书/编制结果报告类保留；
+#   - 提及了组内无人生产的状态（如 EO-CRU-038 or 项的"结果已提交"无同动作
+#     转换生产，或条目以前驱态为前提——前驱态不会被本动作生产）；
+#   - 组为空（同动作无任何转换）。
+def _mentioned_states(_text):
+    """提取文本提及的已知状态名（最长匹配，排除单字避免误命中）。"""
+    _hits = set()
+    for _s in state_to_entities:
+        if len(_s) >= 2 and _s in _text:
+            if not any(len(_o) > len(_s) and _o != _s and _s in _o and _o in _text
+                       for _o in state_to_entities):
+                _hits.add(_s)
+    return _hits
+
 for _eo in entity_obligations:
     if _eo.get("type") != "crud_operation":
         continue
     _eo_ers = _eo.get("expected_results", [])
     if not _eo_ers or _eo.get("covered_by"):
         continue
-    for _to in transition_obligations:
-        if (_to.get("from") is not None or _to.get("merged_into")
-                or _to.get("entity") != _eo.get("entity")
-                or _to.get("action") != _eo.get("operation_name")):
+    _group = [t for t in transition_obligations
+              if t.get("action") == _eo.get("operation_name")
+              and not t.get("merged_into")]
+    if not _group:
+        continue
+    _blob = "".join("".join(t.get("expected_results", []) or []) for t in _group)
+    _produced = {t.get("to") for t in _group if t.get("to")}
+    _covered_all = True
+    for _er in _eo_ers:
+        if not _er:
             continue
-        _to_er_blob = "".join(_to.get("expected_results", []))
-        if _to_er_blob and all(_er and _er in _to_er_blob for _er in _eo_ers):
-            _eo["covered_by"] = _to["id"]
-            add_judgment("crud_init_dedup", f"{_eo['id']} 被初始化转换 {_to['id']} 覆盖（er 文本包含），去重")
-            break
+        if _er in _blob:  # (a) 文本包含
+            continue
+        _alts = [a for a in re.split(r"或|／|/", _er) if a.strip()]
+        if len(_alts) > 1 and all(a.strip() and a.strip() in _blob for a in _alts):  # (b) 或拆分
+            continue
+        _ms = _mentioned_states(_er)
+        if _ms and _ms <= _produced:  # (c) 状态生产判定
+            continue
+        _covered_all = False
+        break
+    if _covered_all:
+        # 挂号优先同实体转换（V10 挂号稳定；F4b 会回填到全部含该 TO 的用例）
+        _same = [t for t in _group if t.get("entity") == _eo.get("entity")]
+        _pick = sorted(_same or _group, key=lambda t: t["id"])[0]
+        _eo["covered_by"] = _pick["id"]
+        add_judgment("crud_action_dedup",
+                     f"{_eo['id']} 被同动作转换组（{len(_group)} 条，挂号 {_pick['id']}）覆盖，去重")
 
 # ============ Step 2.5c: 跨维度相位锚定（phase_anchor） ============
 # SRS 4.9.7：机构评价发生在"计划归档时"（对研制机构累计情况更新后判定），
@@ -2633,7 +2754,11 @@ for e in p1["domain_model"]["entities"]:
                 "dimension_name": d["dimension_name"],
                 "states": d["states"],
                 "initial": d["initial"],
-                "terminal": d.get("terminal", [])
+                "terminal": d.get("terminal", []),
+                # R5 孤岛标注透传（2026-12-10）：P1 维度 note 记录回查穷尽后
+                # 保留的孤岛态（如「已批准为孤岛——…不立事件」），V10 据此
+                # 豁免无生产者状态的覆盖缺口（与 P1 J18 同源）。
+                "note": d.get("note") or {}
             }
             for d in e.get("state_dimensions", [])
         ]

@@ -10,9 +10,9 @@ requirements/              # 数据层：每个需求一份
 main.py                    # 入口：装配 → 输出 → 校验
 
 
-  python -m srs_pipeline.cli srs_data.struct_srs -o review_structured.json
+  python -m srs_pipeline.cli srs_data.pt_srsv15 -o pt_srsv15_out.json
 
-  python -m srs_pipeline.cli srs_data.struct_srs -o review_structured.json --doc C:\Users\15831\Desktop\25000验证\航天能力验证项目评审系统软件需求规格说明.md
+  python -m srs_pipeline.cli srs_data.pt_srsv15 -o pt_srsv15_out.json --doc C:\Users\15831\Downloads\MinerU_markdown_网数中心能力验证服务平台升级维护项目-需求分析与设计.md
 
   python -m scripts.verify_schema_reverse --triggers 校准
 

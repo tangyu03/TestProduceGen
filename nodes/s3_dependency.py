@@ -45,7 +45,9 @@ def _proc_is_back_edge(p: dict, state_pos: dict) -> bool:
     pf, pt = d.get(from_state), d.get(post_state)
     if pf is None or pt is None:
         return False
-    return pt <= pf
+    # 仅严格更早才算回退：等位相转换（作废/退回修改/停用，pt == pf）是
+    # 正向的生产者，若按回退剔除会让下游悬空（docstring 语义即 "<"）。
+    return pt < pf
 
 
 def _ladder_le(ladder: dict, t_entity: str, t_dim: str,
@@ -75,37 +77,11 @@ def _ladder_le(ladder: dict, t_entity: str, t_dim: str,
 # break_cycles uses this confidence to decide which edge to remove:
 #   lower confidence = preferentially removed.
 #
-# Confidence scores (higher = more authoritative, less likely to be cut):
-#   5  transition_upstream  — causal chain from transition graph (authoritative)
-#   5  guard1_state_pred    — exact state machine predecessor (Guard 1)
-#   4  co_enabler           — CO enabler_state binding (structural, HARD)
-#   4  co_enabler_both_lateral        — CO weak (双 lateral: hard 语义不成立)
-#   4  co_enabler_phase_inversion     — CO weak (相位反转: hard 违反 V01)
-#   4  ve_co_ids            — Virtual entity CO binding (structural)
-#   3  chain_ordering       — same-dim sort_key ordering (heuristic)
-#   3  guard5_create_use    — create-before-use heuristic (Guard 5)
-#   2  guard6_precond       — precondition TEXT matching (Guard 6, fragile)
-#   1  weak_side_effect     — weak dep (always lowest)
-DEP_CONFIDENCE: dict[str, int] = {
-    "transition_upstream": 5,
-    "guard1_state_pred": 5,
-    "then_init_state_pred": 5,
-    "co_enabler": 4,
-    "co_enabler_both_lateral": 4,
-    "co_enabler_phase_inversion": 4,
-    "ve_co_ids": 4,
-    "chain_ordering": 3,
-    "guard5_create_use": 3,
-    "guard6_precond": 2,
-    "domain_precond": 3,
-    "composition_container": 3,
-    "weak_side_effect": 1,
-}
-
-
-def _confidence_of(origin: str) -> int:
-    """Return confidence score for a dep origin; unknown → 0 (lowest)."""
-    return DEP_CONFIDENCE.get(origin, 0)
+# C-12 单一事实源: 置信度表收敛在 context/dep_confidence.DEP_CONFIDENCE
+# (历史教训: 本地内联表与 graph_algo 消费的表双表漂移, domain_precond/
+# then_init_state_pred/same_action_sibling 曾因只注册一半被 conf=0 优先剪错)。
+# 本模块与 graph_algo 均从那里取值, 新 origin 只注册一处。
+from context.dep_confidence import confidence_of as _confidence_of
 
 
 # ── Precondition state extraction (for Guard 6) ──────────────────────────
@@ -1119,6 +1095,44 @@ def s3_dependency_node(state: AgentState) -> dict:
         s3_final["upstream_deps"] = []
         s3_final["guard1_deps"] = []
 
+    # ── F1c (2026-12-09): 相位标签一致性 pass（只抬不降）──
+    # V01 相位单调要求 proc phase ≥ 各强依赖 phase（v01:54-61 仅查强依赖）。
+    # 个别 consumer 的相位锚在基础数据实体（P0）而其状态生产者在更晚相位
+    # （如 E-LAB 启用生产者 P1 vs consumer P0）——执行序正确（Kahn 用依赖
+    # 图排序，phase 只是标签）但标签倒挂，V01 报 phase_inversion。这里把
+    # consumer 相位抬到 max(dep phases)，迭代到不动点（抬升可沿依赖链级
+    # 联）。只动标签不动执行序，phase_name / sort_key[0] 同步。
+    _phase_names = ((state.get("phase_table") or {}).get("phase_names") or [])
+    _by_id_final = {p["temp_id"]: p for p in procedures}
+    _raised_ids: set[str] = set()
+    _changed = True
+    while _changed:
+        _changed = False
+        for proc in procedures:
+            s2f = proc.setdefault("_S2_fields", {})
+            my_phase = int(s2f.get("phase") or 0)
+            max_dep = my_phase
+            for dep in (proc.get("_S3_fields") or {}).get("dependencies", []) or []:
+                d = _by_id_final.get(dep)
+                if not d:
+                    continue
+                dp = int((d.get("_S2_fields") or {}).get("phase") or 0)
+                if dp > max_dep:
+                    max_dep = dp
+            if max_dep > my_phase:
+                s2f["phase"] = max_dep
+                s2f["phase_name"] = (
+                    _phase_names[max_dep] if max_dep < len(_phase_names) else f"P{max_dep}")
+                sk = s2f.get("sort_key")
+                if isinstance(sk, list) and sk:
+                    sk[0] = max_dep
+                _raised_ids.add(proc["temp_id"])
+                _changed = True
+    if _raised_ids:
+        warnings.append(
+            f"S3 相位标签一致性: {len(_raised_ids)} proc 相位抬升至 max(dep phase)"
+            f"（只抬标签不动执行序）: {sorted(_raised_ids)[:8]}")
+
     if branch_skip_stats:
         _stats_txt = ", ".join(f"{k}×{v}" for k, v in sorted(branch_skip_stats.items()))
         warnings.append(
@@ -1203,6 +1217,51 @@ def _max_transition_num(proc: dict) -> int:
     return max(nums) if nums else -1
 
 
+_RE_THEN_CONVERT = re.compile(r"^状态转换为(.+)$")
+_RE_THEN_FLOW = re.compile(r"^状态流转：(.+?)→(.+)$")
+_RE_THEN_INIT = re.compile(r"^(.+?)初始为(.+)$")
+
+
+def _then_state_surface(proc: dict) -> list[tuple[str, str, str]]:
+    """v15 评审⑨：kind=state Then 的状态生产者面。
+
+    Guard 1 候选匹配原本只认 post_state 单值——创建案的兄弟维度初始态
+    （报名 Then「状态转换为待缴费」target=报名记录.费用状态）不在其中，
+    跨维度前置边（报名→缴费/开票/样品发放）全部缺失。这里从 Then 提取
+    生产者三元组 (entity, dim, state)：
+      ① 「状态转换为X」（target=实体.维度）→ (维度, X)
+      ② 「X初始为Y」仅当 X == target 维度——期望文本里的维度名与 target
+         维度不一致的行是歧义行（探针实测 behavior 面 53 条、state 面 0 条）
+      ③ 「状态流转：A→B」取尾态，与①同信息（去重交给调用方 seen_pairs）
+    仅认 kind=state 且 target=实体.维度 的 Then；XC 嵌入行与 behavior 行
+    不参与（behavior 面相对 state 面+post_state 零独有生产者，且多为断言
+    或歧义行，见 v15 探针 .ab_tmp/guard1_probe.py 结论）。
+    """
+    out: list[tuple[str, str, str]] = []
+    for t in proc.get("thens") or []:
+        if t.get("kind") != "state":
+            continue
+        tgt = str(t.get("target") or "")
+        parts = tgt.split(".")
+        if len(parts) < 2 or not parts[1] or not parts[0]:
+            continue  # 裸实体 target → C6.1 同款思路：无维度不参与
+        exp = str(t.get("expectation") or "").strip()
+        if exp.startswith("[XC-"):
+            continue
+        m = _RE_THEN_CONVERT.match(exp)
+        if m:
+            out.append((parts[0], parts[1], m.group(1).strip()))
+            continue
+        m = _RE_THEN_FLOW.match(exp)
+        if m:
+            out.append((parts[0], parts[1], m.group(2).strip()))
+            continue
+        m = _RE_THEN_INIT.match(exp)
+        if m and m.group(1).strip() == parts[1]:
+            out.append((parts[0], parts[1], m.group(2).strip()))
+    return out
+
+
 def _rework_via_own_action(prev_proc: dict, consumer: dict,
                            entity_dim_procs: dict, proc_by_id: dict) -> bool:
     """Fix C (a)：回退边候选的返工环是否经消费方自身的 (action, entity) 回归。
@@ -1261,6 +1320,15 @@ def _apply_temporal_guards(
     # to_id → proc temp_ids (Tier 2 Guard 7 dep binding): branch TO ids like
     # T-015[a] map to their own Type1 proc, so binding all same-dim creation
     # branches is unambiguous.
+    # v15 评审⑨: then 级状态生产者面（Guard 1 候选扩展的数据源）。
+    # 一次 O(N) 预扫描；Guard 1 候选匹配在 post_state 之外并查此面，
+    # 下游防线（跨分支/回退边/C7/去重/近邻排序/Fix①回归剪枝）全部复用。
+    then_producers: dict[str, list[tuple[str, str, str]]] = {}
+    for _p in procedures:
+        _surf = _then_state_surface(_p)
+        if _surf:
+            then_producers[_p["temp_id"]] = _surf
+
     to_id_to_proc_ids: dict[str, list] = {}
     for p in procedures:
         for sid in p.get("source_ids", []):
@@ -1312,7 +1380,8 @@ def _apply_temporal_guards(
         #
         # Rules:
         # 1. EXCLUDE rejection variants — "待开始(驳回)" is NOT "待开始"
-        # 2. EXACT match only — post_state must equal from_state exactly
+        # 2. EXACT match only — producer surface (post_state ∪ kind=state
+        #    then 面, v15 评审⑨) must contain from_state exactly
         # 3. v29 #3补强: Phase monotonicity — dep phase must be ≤ my phase.
         # 4. v29 #23: Cap predecessors per from_state to avoid branch-variant
         #    inflation. When multiple branch variants (e.g. T-PROJ-007a/b/c/d)
@@ -1397,54 +1466,119 @@ def _apply_temporal_guards(
                         other,
                         state_pos_for(other) if state_pos_for else state_pos):
                     continue
+                # v15 评审⑨: 生产者面 = post_state 单值 ∪ then 级 state 面
+                # （报名创建案的「费用状态→待缴费」等兄弟维度初始态由此进入
+                # 候选）。每个面元素 (维度, 状态) 独立过 C6.1 维度过滤 / 去重 /
+                # 反向边 / C7 位相门禁；扩展只放宽候选收集，下游防线全部复用。
+                _produced: list[tuple[str, str]] = []
                 post = other.get("post_state", "")
-                if "→" not in post:
+                if "→" in post:
+                    _pre, _val = post.split("→", 1)
+                    _o_dim = _pre.strip().split(".")[-1] if "." in _pre else ""
+                    _produced.append((_o_dim, _val.strip()))
+                for _pe, _pd, _ps in (then_producers.get(other["temp_id"]) or []):
+                    if _pe != t_entity:
+                        continue  # Then target 实体 ≠ given 目标实体 → 非本面前驱
+                    if (_pd, _ps) not in _produced:
+                        _produced.append((_pd, _ps))
+                if not _produced:
                     continue
-                post_state_val = post.split("→")[-1].strip()
-                if post_state_val != from_state:
-                    continue
-                # C6.1 维度过滤：候选 post_state 的维度须等于 given 目标维度
-                # （Type1 post_state="实体.维度→状态"，末段即维度）。
-                _o_pre = post.split("→")[0].strip()
-                o_dim = _o_pre.split(".")[-1] if "." in _o_pre else ""
-                if t_dim and o_dim != t_dim:
-                    continue
-                # v29 #26i: deduplicate by (other_from, other_to)
                 other_givens = other.get("givens", [])
                 other_from = other_givens[0].get("state", "") if other_givens else ""
-                pair_key = (other_from, post_state_val,
-                            frozenset((proc_bvs or {}).get(other["temp_id"], set())))
-                if pair_key in seen_pairs:
-                    continue  # already have a representative for this pair
-                # Check reverse: if other already depends on proc, skip
-                other_deps = other.get("_S3_fields", {}).get("dependencies", [])
-                if proc["temp_id"] in other_deps:
-                    continue  # bidirectional inverse — skip
-                # v29 #3补强: Phase monotonicity check
-                # C7: 同 (entity,dim) 状态阶梯已知时用位相比较——other 的
-                # to-state 位相 ≤ 本 proc 的 from-state 位相。全局 S2 相位被
-                # 跨实体提升污染（PROC-096 因给定「项目.通知状态=已确认」提到
-                # P6，仍须作 PROC-071 的 待收样 前驱）；阶梯未知才回退全局相位。
+                _bvs = frozenset((proc_bvs or {}).get(other["temp_id"], set()))
                 other_phase = other.get("_S2_fields", {}).get("phase", 0)
-                _ladder = state_pos_for(proc) if state_pos_for else state_pos
-                _ladder_ok = _ladder_le(
-                    _ladder, t_entity, t_dim, post_state_val, from_state)
-                if _ladder_ok is None:
-                    if other_phase > my_phase:
+                other_deps = other.get("_S3_fields", {}).get("dependencies", [])
+                _matched = False
+                for o_dim, post_state_val in _produced:
+                    if post_state_val != from_state:
                         continue
-                elif not _ladder_ok:
+                    # C6.1 维度过滤：生产者维度须等于 given 目标维度
+                    # （post_state="实体.维度→状态" 末段即维度；then 面
+                    # 维度取自 Then target）。
+                    if t_dim and o_dim != t_dim:
+                        continue
+                    # v29 #26i: deduplicate by (other_from, other_to)
+                    pair_key = (other_from, post_state_val, _bvs)
+                    if pair_key in seen_pairs:
+                        continue  # already have a representative for this pair
+                    # Check reverse: if other already depends on proc, skip
+                    if proc["temp_id"] in other_deps:
+                        continue  # bidirectional inverse — skip
+                    # v29 #3补强: Phase monotonicity check
+                    # C7: 同 (entity,dim) 状态阶梯已知时用位相比较——other 的
+                    # to-state 位相 ≤ 本 proc 的 from-state 位相。全局 S2 相位被
+                    # 跨实体提升污染（PROC-096 因给定「项目.通知状态=已确认」提到
+                    # P6，仍须作 PROC-071 的 待收样 前驱）；阶梯未知才回退全局相位。
+                    _ladder = state_pos_for(proc) if state_pos_for else state_pos
+                    _ladder_ok = _ladder_le(
+                        _ladder, t_entity, t_dim, post_state_val, from_state)
+                    if _ladder_ok is None:
+                        if other_phase > my_phase:
+                            continue
+                    elif not _ladder_ok:
+                        continue
+                    seen_pairs.add(pair_key)
+                    # v29 #23: collect candidates, sort by phase proximity
+                    phase_diff = my_phase - other_phase
+                    other_gen_seq = other.get("gen_seq", 0)
+                    candidates_for_state.append(
+                        (phase_diff, other_gen_seq, other["temp_id"]))
+                    _matched = True
+                    break  # 同一候选一条代表边即可
+                if not _matched:
                     continue
-                # v29 #26i: mark this pair as seen (分桶键并入归属，见上)
-                seen_pairs.add(pair_key)
-                # v29 #23: collect candidates, sort by phase proximity
-                phase_diff = my_phase - other_phase
-                other_gen_seq = other.get("gen_seq", 0)
-                candidates_for_state.append((phase_diff, other_gen_seq, other["temp_id"]))
             # v29 #26i: no hard cap — dedup by (from, to) pair is sufficient
             candidates_for_state.sort()
+            # v15 评审 Fix①: 回归环剪枝。以【本 proc 的分支位相视图】为基准：
+            # 候选 B 的 from 状态位相不早于目标状态（pos(B.from) >=
+            # pos(from_state)）时，B 的执行链必须先把状态推进到 B.from、再由
+            # B 绕回目标态——而根候选（from 为 初始/None，或位相严格早于
+            # 目标态）已直接提供该状态，B 对本 given 是回归环（如
+            # 待开始→报名中→待开始 的空转，PROC-027），剪掉。
+            # 不剪：根候选 / 候选 from 状态不在本视图同一梯上（跨维度值词
+            # 碰撞不判定，保 PROC-043 平行分支语义）/ 本 proc 归属分支视图下
+            # 候选为顺向前驱（测量审核链内 报名中→待开始 是顺向）。无根候选
+            # 可用（全为环）时保守回退不剪；candidates_for_state 原样保留，
+            # Fix G 的 then-init 回退判定不受影响。
+            _my_ladder = state_pos_for(proc) if state_pos_for else state_pos
+            _eff_dim = t_dim
+            if not _eff_dim and isinstance(_my_ladder, dict):
+                _dims_hit = sorted({d for (e, d) in _my_ladder
+                                    if e == t_entity
+                                    and from_state in (_my_ladder.get((e, d)) or {})})
+                _eff_dim = _dims_hit[0] if len(_dims_hit) == 1 else None
+            _tgt_pos = None
+            if _eff_dim and isinstance(_my_ladder, dict):
+                _v = (_my_ladder.get((t_entity, _eff_dim)) or {}).get(from_state)
+                try:
+                    _tgt_pos = int(_v) if _v is not None else None
+                except (TypeError, ValueError):
+                    _tgt_pos = None
+            _keeper_tids: list[str] = []
+            _prunable_tids: list[str] = []
             for _, _, tid in candidates_for_state:
-                guard1_deps.add(tid)
-                _record(tid, "guard1_state_pred")
+                _c_pos = None
+                if _tgt_pos is not None:
+                    _cf = (proc_by_id.get(tid, {}).get("givens") or [{}])[0].get("state", "")
+                    if _cf and _cf not in ("(初始)", "(None)", "None"):
+                        _v = (_my_ladder.get((t_entity, _eff_dim)) or {}).get(_cf)
+                        try:
+                            _c_pos = int(_v) if _v is not None else None
+                        except (TypeError, ValueError):
+                            _c_pos = None
+                if _c_pos is not None and _c_pos >= _tgt_pos:
+                    _prunable_tids.append(tid)
+                else:
+                    _keeper_tids.append(tid)
+            if _keeper_tids and _prunable_tids:
+                # 有根/前向候选可直接提供目标态 → 回归环候选剪除
+                for tid in _keeper_tids:
+                    guard1_deps.add(tid)
+                    _record(tid, "guard1_state_pred")
+            else:
+                for _, _, tid in candidates_for_state:
+                    guard1_deps.add(tid)
+                    _record(tid, "guard1_state_pred")
             # Fix G（v13 评审三）：前置状态的 post 生产者全被跨分支门禁剔除
             # （测量审核侧 021/022/067/078/079 的 未发送 生产者 008 属能力
             # 验证分支）→ 回退扫描 then 级初始化声明生产者（031 的
@@ -1740,7 +1874,17 @@ def _apply_temporal_guards(
         # context.domain_precondition 派生对象存在性前置 (topology_level>0 的
         # 业务生命周期对象), 依赖边连到对象创建转换 (from=None) 的过程。
         # 管理类实体不派生 → 保持 "=存在", 不引入依赖。
-        if state and proc.get("obligation_type") == ObligationType.CRUD and proc.get("entity"):
+        # v15 评审 Fix③: 创建类 CRUD 本身就是对象诞生的入口，不需要
+        # "对象已存在" 前置（PROC-017 新建项目曾挂 PROC-006 设计方案编制
+        # —— 同一业务动作的自我前置）。
+        # v15 评审②(续): 纳入 ATTRIBUTE_CONFIG——属性配置 (Type3) 同样是对
+        # 业务对象的非创建操作，"项目类型=X 时…" 的断言须以项目实例存在为
+        # 前提（PROC-014 修改项目类型 → 依赖 PROC-006 新建项目）。lifecycle
+        # 豁免 (operation_lifecycle==1) 不适用：Type3 是配置维护 (lifecycle=2)。
+        if (state and proc.get("obligation_type") in (ObligationType.CRUD,
+                                                      ObligationType.ATTRIBUTE_CONFIG)
+                and proc.get("entity")
+                and s2.get("operation_lifecycle") != 1):
             dp_ref = object_existence(cm, state, proc["entity"])
             if dp_ref:
                 for cid in dp_ref["creation_to_ids"]:

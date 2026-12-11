@@ -73,6 +73,10 @@ class Validator:
         # （键=状态名，值=标记它的 lateral 转换 id；dict 的 in 默认查 key）
         self.lateral_states = {t["to"]: t["id"] for t in model.transitions
                                if t["direction"] == "lateral"}
+        # J14：数据模块源码（登记册为注释，框架本不解析；仅在定位栈中找
+        # build() 帧取源码，找不到即静默跳过）
+        self._src = None
+        self._reg_text = None
 
     @staticmethod
     def _hint(obj, problem, fix, example=""):
@@ -110,7 +114,12 @@ class Validator:
                   self.j05_op_transition_hooks, self.j06_orphan_trace,
                   self.j07_schema_compliance, self.j08_pair_gate,
                   self.j09_companion_creation, self.j10_multi_face_birth,
-                  self.j12_document_identity, self.j13_branch_ownership):
+                  self.j12_document_identity, self.j13_branch_ownership,
+                  self.j14_register_trace, self.j15_self_report,
+                  self.j16_inferred_pairing, self.j17_identifier_shape,
+                  self.j18_no_in_edge, self.j19_xc_contract,
+                  self.j20_direction_reconcile, self.j21_tag_reconcile,
+                  self.j22_event_reference, self.j23_stage_hint_gap):
             c()
         for fn in self._extra:
             fn(self, self.report)
@@ -147,20 +156,24 @@ class Validator:
                 "1.1 角色", f"转换使用角色 {sorted(non_system_roles)} 但 add_role 零调用",
                 "先 add_role 登记角色"), "add_role")
         if self._j1_record("add_permission") == 0 and any(
-                e["operations"] for e in m.entities):
+                e["operations"] for e in m.entities) \
+                and not self._exempted("add_permission", "权限"):
             r.warn("J1", self._hint(
                 "1.1 权限", "实体已有 operations 但 add_permission 零调用",
-                "按角色补 add_permission"), "add_permission")
+                "按角色补 add_permission；确无权限章节则在裁决登记册写豁免条目"),
+                "add_permission")
         if self._j1_record("add_entity") == 0 and (m.events or m.transitions):
             r.error("J1", self._hint(
                 "1.4 实体", "有台账/转换但 add_entity 零调用",
                 "先 add_entity 建承载实体"), "add_entity")
-        if self._j1_record("add_structural") == 0 and len(m.entities) > 1:
+        if self._j1_record("add_structural") == 0 and len(m.entities) > 1 \
+                and not self._exempted("add_structural", "结构关系"):
             r.warn("J1", self._hint(
                 "1.5 结构关系", "多实体但 add_structural 零调用",
-                "复核是否存在归属/引用关系；确无则补充排除依据"), "add_structural")
+                "复核是否存在归属/引用关系；确无则在裁决登记册写排除依据"), "add_structural")
         branch_like = any("branch" in t.get("traits", []) for t in m.transitions)
-        if self._j1_record("add_branch_dimension") == 0 and branch_like:
+        if self._j1_record("add_branch_dimension") == 0 and branch_like \
+                and not self._exempted("add_branch_dimension", "分支维度"):
             r.warn("J1", self._hint(
                 "Step2 分支", "有 branch 转换但 add_branch_dimension 零调用",
                 "注册分支维度或删除误标 branch 的 traits"), "add_branch_dimension")
@@ -176,16 +189,35 @@ class Validator:
                 "补 link_op_transition 或在 op.note 明写豁免理由"),
                 "link_op_transition")
         if self._j1_record("add_trans") and not any(
-                t["preconditions"] for t in m.transitions):
+                t["preconditions"] for t in m.transitions) \
+                and not self._exempted("precond", "前置"):
             r.warn("J1", self._hint(
                 "3.2 前置构造", "已有转换但 precond/state_ref 全部为空",
-                "复核创建/门禁前置；确无则可豁免"), "precond")
+                "复核创建/门禁前置；确无则在裁决登记册写豁免条目"), "precond")
         step5 = (self._j1_record("add_invalid")
                  + self._j1_record("add_xc") + self._j1_record("add_br"))
+        # 「豁免成文」：推导性缺调用的唯一合法豁免 = 登记册有条目点名该 API/步骤
         if step5 == 0 and m.transitions:
+            if not self._exempted("add_br", "BR", "约束"):
+                r.warn("J1", self._hint(
+                    "Step4 约束", "invalid/XC/BR 三类均零调用",
+                    "回访原文补充约束；确无约束则在裁决登记册写豁免条目"), "add_br")
+        elif self._j1_record("add_br") == 0 and m.transitions \
+                and not self._exempted("add_br", "BR"):
             r.warn("J1", self._hint(
-                "Step4 约束", "invalid/XC/BR 三类均零调用",
-                "回访原文补充约束；确无约束则补充排除依据"), "add_br")
+                "Step4 BR", "add_br 零调用且登记册无豁免",
+                "回访原文补充规范性约束句；确无则在裁决登记册写豁免条目"), "add_br")
+        if self._j1_record("add_invalid") == 0 and m.transitions \
+                and not self._exempted("add_invalid", "invalid"):
+            r.warn("J1", self._hint(
+                "Step4 invalid", "add_invalid 零调用且登记册无豁免",
+                "原文无明文禁止的状态转换时，在裁决登记册写豁免条目"), "add_invalid")
+        if self._j1_record("add_causal") == 0 and m.transitions \
+                and not self._exempted("add_causal", "因果"):
+            r.warn("J1", self._hint(
+                "3.4 因果", "add_causal 零调用且登记册无豁免",
+                "过 Q1→Q2→Q3 鉴别补 add_causal；皆止于 Q2 时在裁决登记册写豁免条目"),
+                "add_causal")
 
     def j02_reference_resolution(self):
         """J2：产物内引用端点与来源可定位。"""
@@ -319,7 +351,8 @@ class Validator:
             self.report.warn("J5", self._hint(
                 f"{e['id']}.{o['name']}",
                 "状态迁移 op 的 linked_transitions 与 link_op_transition 均为空",
-                "补 link_op_transition；确属属性操作则在 note.comment 写'无对应转换'及理由"),
+                "补 link_op_transition 或声明 stage_hint（生命周期落点在别实体时，"
+                "证据=流程表阶段列）；确属属性操作则在 note.comment 写'无对应转换'及理由"),
                 o["name"])
 
     def j06_orphan_trace(self):
@@ -579,6 +612,377 @@ class Validator:
                         t["id"],
                         f"平行流程 {key[0]}.{key[1]} 的推进转换未声明 branch_values",
                         "按所属分支补 branch_values，避免另一分支相位链成环"), t["id"])
+
+    # ---- J14-J22：prompt 自查条目机械化（原「交付回访 / 判定自报 / 豁免成文」）----
+    # 原先写在 prompt 里让 LLM 自查的机械项，改为框架核验 + J 通道回喂；prompt 只留
+    # 无机械兜底的语义项（准入/台账正向完备/因果鉴别）。
+    _BACK_WORDS = ("回退", "返回", "驳回", "退回")
+    _LATERAL_WORDS = ("暂停", "挂起", "停用")
+    _RESUME_WORDS = ("重启", "恢复", "启用")
+    _LEVEL_MARK = re.compile(r"[⓪①②③④⑤]|序判")
+    _QUAD_MARK = re.compile(r"[（(]\s*[abcd]\s*[)）]|判\s*[abcd](?![A-Za-z])")
+    _STRONG_WORDS = re.compile(r"必须|不得|禁止|不允许|不可以|不能|不可")
+    _ENTITY_ID = re.compile(r"^E-[A-Za-z]{2,6}$")
+    _SELF_MADE_REF = re.compile(r"^[A-Za-z]{1,5}-\d")      # 自造编号（FR-001 类）
+    _REGISTER_ENTRY = re.compile(r"#\s*\[D(\d+)\](.*)")
+    _MAX_R = 14
+
+    def _data_source(self):
+        """数据模块源码（登记册/别名归并是注释，只能读源码）。定位调用栈中的
+        build() 帧取所在模块源码；取不到（REPL/exec）返回空串，相关检查静默跳过。"""
+        if self._src is None:
+            src = ""
+            try:
+                import inspect
+                from .model import DomainModel
+                for fr in inspect.stack():
+                    # 只认数据模块的 build()：其模块全局域导入了 DomainModel
+                    # （inspect/linecache 等标准库内部也有名为 build 的帧）
+                    if fr.function != "build" or \
+                            fr.frame.f_globals.get("DomainModel") is not DomainModel:
+                        continue
+                    src = inspect.getsource(inspect.getmodule(fr.frame) or fr.frame)
+                    break
+            except (OSError, TypeError):
+                src = ""
+            self._src = src or ""
+        return self._src
+
+    @classmethod
+    def parse_register(cls, src):
+        """裁决登记册注释段 → (条目正文文本, [(D号, R号|None, 是否有引用)])。
+        引用可指 R 条目（校验范围），也可指执行步骤/§节（豁免条目常见，不校验）。"""
+        text, entries = [], []
+        for line in (src or "").splitlines():
+            m = cls._REGISTER_ENTRY.match(line.strip())
+            if not m:
+                continue
+            body = m.group(2).strip()
+            text.append(body)
+            r = re.search(r"引用[：:]\s*(.*)$", body)
+            target = r.group(1).strip() if r else ""
+            rn = re.match(r"R(\d+)$", target)
+            entries.append((int(m.group(1)), int(rn.group(1)) if rn else None,
+                            bool(target)))
+        return "\n".join(text), entries
+
+    def _register_text(self):
+        if self._reg_text is None:
+            self._reg_text = self.parse_register(self._data_source())[0]
+        return self._reg_text
+
+    def _exempted(self, *keys):
+        """豁免成文：登记册条目点名该 API 或步骤名即视为已豁免。
+        源码不可得（REPL/exec/CLI 后置 assemble，栈中无 build 帧）时登记册
+        不可见，与 J14 一致按「静默跳过」语义放行——不可见≠未豁免。"""
+        text = self._register_text()
+        if not text:
+            return True
+        return any(k in text for k in keys)
+
+    def j14_register_trace(self):
+        """J14：裁决留痕/豁免成文——登记册段位在、条目引用的 R 条目真实存在、
+        语义改判有留痕。"""
+        src = self._data_source()
+        if not src:
+            return
+        r = self.report
+        text, entries = self.parse_register(src)
+        self._reg_text = text
+        if "裁决登记册" not in src:
+            r.warn("J14", self._hint(
+                "build()", "缺「裁决登记册」注释段位",
+                "骨架注释段位逐字保留；无裁决时保留段位并注明「无」",
+                "# ===== 裁决登记册 ====="), "build")
+        for d, rn, has_ref in entries:
+            if not has_ref:
+                r.warn("J14", self._hint(
+                    f"登记册[D{d}]", "缺「引用：R条目号」（或豁免所指的步骤）",
+                    f"补 引用：R1–R{self._MAX_R} 之一"), f"D{d}")
+            elif rn is not None and not 1 <= rn <= self._MAX_R:
+                r.warn("J14", self._hint(
+                    f"登记册[D{d}]", f"引用的 R{rn} 不存在",
+                    f"改为 R1–R{self._MAX_R}"), f"D{d}")
+        overrides = [t["id"] for t in self.m.transitions
+                     if t["from"] is not None
+                     and "语义" in (self._flatten(t.get("note")) or "")]
+        if overrides and not entries:
+            r.warn("J14", self._hint(
+                "裁决登记册",
+                f"{len(overrides)} 条转换按语义优先改判 direction（如 {overrides[0]}）"
+                "但登记册零条目",
+                "按「[Dn] 冲突：… | 裁决：… | 引用：R条目号」补留痕",
+                "[D9] 冲突：序判④ vs 流程语义 | 裁决：语义forward | 引用：R11"),
+                "裁决登记册")
+
+    def j15_self_report(self):
+        """J15：判定自报——结构四元级次、direction 命中级次、分支三型、
+        BR restrictive 命中原词；反向抓「desc 有强制措辞但 restrictive 缺省」。"""
+        r = self.report
+        for rel in self.m.structural_relations:
+            if not self._QUAD_MARK.search(self._flatten(rel.get("note")) or ""):
+                r.warn("J15", self._hint(
+                    f"结构 {rel['from']}→{rel['to']}", "note 未注四元判定级次",
+                    "在 note.comment 写「判定(b)：…」", "判定(b)：B 无独立创建…"),
+                    rel["to"])
+        for t in self.m.transitions:
+            if not self._LEVEL_MARK.search(self._flatten(t.get("note")) or ""):
+                r.warn("J15", self._hint(
+                    t["id"], "note 未注 direction 命中级次",
+                    "comment 写命中级次；语义改判写「序判④，语义forward（理由）」",
+                    "源自 e03；③"), t["id"])
+        for b in self.m.business_rules:
+            comment = self._flatten(b.get("note")) or ""
+            if b.get("restrictive") and "命中" not in comment:
+                r.warn("J15", self._hint(
+                    b["id"], "restrictive=True 但 note 未注命中的强制原词",
+                    "note.comment 写「restrictive命中'必须'」",
+                    "restrictive命中'必须'"), b["id"])
+            if not b.get("restrictive") and self._STRONG_WORDS.search(b.get("desc") or ""):
+                r.warn("J15", self._hint(
+                    b["id"], "desc 含强制措辞但 restrictive 缺省 False",
+                    "强制约束置 restrictive=True 并在 note 注命中原词；"
+                    "支持性规则在 note 说明不属强制的理由"), b["id"])
+        for d in self.m.branch_dimensions:
+            if not re.search(r"[①②③]", d.get("evidence") or ""):
+                r.warn("J15", self._hint(
+                    f"分支维度[{d['dimension']}]", "evidence 未注三型序号",
+                    "evidence 写「②；运行时选择型：…」"), d["dimension"])
+
+    @staticmethod
+    def _has_basis(note):
+        """推断依据只认 note.comment（note 经 N() 归一后恒有 inferred 键，
+        不能用展平文本判空）。"""
+        return bool(isinstance(note, dict) and (note.get("comment") or "").strip())
+
+    def j16_inferred_pairing(self):
+        """J16：推断与依据成对——inferred 非空必有依据，inferred 值必在 states。"""
+        r = self.report
+        for e in self.m.entities:
+            for d in e["state_dimensions"]:
+                ref = f"{e['id']}.{d['dimension_name']}"
+                inferred = d.get("inferred") or []
+                for s in inferred:
+                    if s not in d["states"]:
+                        r.error("J16", self._hint(
+                            ref, f"inferred 值[{s}]不在 states",
+                            "补入 states 或移出 inferred"), e["id"])
+                if inferred and not self._has_basis(d.get("note")):
+                    r.warn("J16", self._hint(
+                        ref, "维度 inferred 非空但 note 无依据",
+                        "note 写推断依据",
+                        "note={\"comment\": \"文档未枚举，据…语义命名\"}"), e["id"])
+            for o in e["operations"]:
+                note = o.get("note") or {}
+                if note.get("inferred") and not self._has_basis(note):
+                    r.warn("J16", self._hint(
+                        f"{e['id']}.{o['name']}", "op 标 inferred 但无 comment",
+                        "N(inferred=True, comment=\"依据…\")"), o["name"])
+        for coll in (self.m.transitions, self.m.structural_relations,
+                     self.m.transition_relations, self.m.business_rules):
+            for x in coll:
+                note = x.get("note") or {}
+                if isinstance(note, dict) and note.get("inferred") \
+                        and not self._has_basis(note):
+                    r.warn("J16", self._hint(
+                        x.get("id", f"{x.get('from')}→{x.get('to')}"),
+                        "标 inferred 但 note 无依据",
+                        "note={\"inferred\": True, \"comment\": \"依据…\"}"),
+                        x.get("id", ""))
+
+    def j17_identifier_shape(self):
+        """J17：编号不重复、实体 ID 形态、source_ref 非自造编号体系。"""
+        r = self.report
+        for dup in self.m._dup_ids:
+            kind, label = dup.split(":", 1)
+            r.error("J17", self._hint(
+                f"{kind}[{label}]", "编号重复（编号移交后引用会指向错误条目）",
+                "改为唯一编号"), label)
+        for e in self.m.entities:
+            if not self._ENTITY_ID.fullmatch(e["id"]):
+                r.warn("J17", self._hint(
+                    e["id"], "实体 ID 非 E-{2~6字母} 形态", "改为 E-XXX"), e["id"])
+        refs = [(x["id"], x.get("source_ref"))
+                for coll in (self.m.events, self.m.transitions,
+                             self.m.invalid_transitions, self.m.cross_entity,
+                             self.m.business_rules) for x in coll]
+        refs += [(f"{e['id']}.{o['name']}", o.get("source_ref"))
+                 for e in self.m.entities for o in e["operations"]]
+        for owner, s in refs:
+            if s and self._SELF_MADE_REF.match(s):
+                r.warn("J17", self._hint(
+                    owner, f"source_ref {s!r} 疑自造编号体系",
+                    "仅用原文真实章节号与标题词，如 20.4.1.2实验室审核"), owner)
+
+    def j18_no_in_edge(self):
+        """J18：非 initial 状态须有入边；无入边先回查补事件，穷尽后才可孤岛标注
+        （维度 note 留回查痕迹即视为已回查）。零转换维度由 J6 兜底。"""
+        r = self.report
+        landed = {}
+        for t in self.m.transitions:
+            if t["to"] is not None:
+                landed.setdefault((t["entity"], t["dimension"]), set()).add(t["to"])
+        for e in self.m.entities:
+            for d in e["state_dimensions"]:
+                key = (e["id"], d["dimension_name"])
+                if key not in landed:
+                    continue
+                note = self._flatten(d.get("note")) or ""
+                traced = any(k in note for k in ("回查", "孤岛", "枚举但无事件覆盖"))
+                for s in d["states"]:
+                    if s == d["initial"] or s in landed[key] or traced:
+                        continue
+                    r.warn("J18", self._hint(
+                        f"{key[0]}.{key[1]}", f"状态[{s}]非 initial 且无入边",
+                        "先回查阶段叙述/职责/功能章节补事件；穷尽无语句才孤岛标注，"
+                        "并在维度 note 记回查章节＋命中语句＋不立依据"), key[0])
+
+    def j19_xc_contract(self):
+        """J19：XC 生产者契约——source_transition 是达 source_state 的生产者转换；
+        联动 XC 的 target_transition 必填。"""
+        r = self.report
+        for x in self.m.cross_entity:
+            if x.get("xc_source") == "联动" and not x.get("target_transition"):
+                r.warn("J19", self._hint(
+                    x["id"], "联动 XC 缺 target_transition",
+                    "填消费该联动的转换；target_condition＝该转换的 to 新值"), x["id"])
+            prod = self.trans.get(x["source_transition"])
+            if prod is None:
+                continue            # 引用不存在由 C01 报，不重复
+            if prod["entity"] != x["source_entity"] or prod["to"] != x["source_state"]:
+                r.warn("J19", self._hint(
+                    x["id"],
+                    f"source_transition={x['source_transition']} 不是达 "
+                    f"{x['source_entity']} 状态[{x['source_state']}] 的生产者转换"
+                    f"（该转换 to={prod['to']!r}）",
+                    "改填 to=source_state 的生产者转换"), x["id"])
+
+    def _expected_direction(self, t):
+        """按 prompt R11 规则推导 direction：创建→forward；动作词→backward/
+        lateral/resume；自环→forward；侧挂；否则按枚举序。端点不在值域返回 None。"""
+        if t["from"] is None:
+            return "forward"
+        a = t.get("action") or ""
+        if any(w in a for w in self._BACK_WORDS):
+            return "backward"
+        if any(w in a for w in self._LATERAL_WORDS):
+            return "lateral"
+        if any(w in a for w in self._RESUME_WORDS):
+            return "resume"
+        if t["from"] == t["to"]:
+            return "forward"
+        if t["to"] in self.lateral_states:
+            return "lateral"
+        if t["from"] in self.lateral_states:
+            return "resume"
+        d = self.dims.get((t["entity"], t["dimension"]))
+        if not d or t["from"] not in d["states"] or t["to"] not in d["states"]:
+            return None
+        return "forward" if d["states"].index(t["from"]) < d["states"].index(t["to"]) \
+            else "backward"
+
+    def j20_direction_reconcile(self):
+        """J20：声明 direction 与 R11 规则推导对账。note 含「语义」＝已按语义优先
+        改判并留痕，合法差异不报。"""
+        r = self.report
+        for t in self.m.transitions:
+            expected = self._expected_direction(t)
+            if expected is None or t.get("direction") == expected:
+                continue
+            if "语义" in (self._flatten(t.get("note")) or ""):
+                continue
+            r.warn("J20", self._hint(
+                t["id"],
+                f"direction={t['direction']!r} 与规则推导 {expected!r} 不一致"
+                f"（{t['from']}→{t['to']}，action={t['action']!r}）",
+                f"改为 {expected}；确属语义冲突则保留并在 comment 写"
+                f"「序判X，语义{t['direction']}（理由）」"), t["id"])
+
+    def j21_tag_reconcile(self):
+        """J21：可确定性推导的 tags 与产物对账（multi-state/configurable 精确；
+        approvable/collaborative/expirable 为单向「应标未标」）。"""
+        r = self.report
+        for e in self.m.entities:
+            tags = set(e.get("tags") or [])
+            trans = [t for t in self.m.transitions if t["entity"] == e["id"]]
+            expected = set()
+            if len(e["state_dimensions"]) >= 2:
+                expected.add("multi-state")
+            if any(a.get("is_config") for a in e.get("attributes") or []):
+                expected.add("configurable")
+            if any("审批" in (t.get("action") or "") for t in trans):
+                expected.add("approvable")
+            if any(w in (t.get("to") or "") or w in (t.get("action") or "")
+                   for t in trans for w in ("失效", "过期")):
+                expected.add("expirable")
+            by_dim = {}
+            for t in trans:
+                roles = t["role"] if isinstance(t["role"], (list, tuple)) else [t["role"]]
+                by_dim.setdefault(t["dimension"], set()).update(roles)
+            if any(len(roles) >= 2 for roles in by_dim.values()):
+                expected.add("collaborative")
+            extra = {"multi-state", "configurable"} & (tags - expected)
+            missing = expected - tags
+            if extra or missing:
+                r.warn("J21", self._hint(
+                    e["id"], f"tags={sorted(tags)} 与推导 {sorted(expected)} 不一致"
+                    f"（应删={sorted(extra) or '无'}，应补={sorted(missing) or '无'}）",
+                    "按 tags 判据修正"), e["id"])
+
+    def j22_event_reference(self):
+        """J22：转换 note 引用的事件须与本转换 (entity, dimension, action) 一致
+        （回访⑤′）。「源自eXX语境」式引用＝该转换自身缺台账事件。"""
+        r = self.report
+        events = self.m._events
+        for t in self.m.transitions:
+            note = self._flatten(t.get("note")) or ""
+            if not note or "inferred" in note:
+                continue        # 状态机闭环转换：C27 已豁免反向检查
+            refs = set(LOCAL_LABEL.findall(note)) & set(events)
+            if refs and not any(
+                    events[eid]["entity"] == t["entity"]
+                    and events[eid]["dimension"] == t["dimension"]
+                    and events[eid]["action"] == t["action"] for eid in refs):
+                r.warn("J22", self._hint(
+                    t["id"],
+                    f"note 引用事件 {sorted(refs)} 与本转换 "
+                    f"({t['entity']}, {t['dimension']}, {t['action']!r}) 不一致",
+                    "为本转换补 add_event(eid, 同 entity/dimension/action) 并引用之；"
+                    "他实体事件只作门禁语境时不作为「源自」引用"), t["id"])
+
+    def j23_stage_hint_gap(self):
+        """J23：属性操作豁免与状态语义矛盾——crud op 声明「无对应转换」（豁免 J5）
+        但 expected_results 提及已知状态值（≥3字，最长匹配）且无任何锚定路径
+        （无 stage_hint、无挂接、无同动作转换）→ 实际推动生命周期却无阶段锚定。
+        二选一：声明 stage_hint（证据=流程表阶段列/章节句）或修正豁免声明。"""
+        r = self.report
+        act_names = {t["action"] for t in self.m.transitions if t.get("action")}
+        linked = {(x["entity"], x["op"]) for x in self.m.op_links
+                  if x.get("transitions")}
+        states = []
+        for e in self.m.entities:
+            for d in e["state_dimensions"]:
+                states.extend(s for s in d["states"] if len(s) >= 3)
+        states.sort(key=len, reverse=True)
+        for e in self.m.entities:
+            for o in e["operations"]:
+                if o.get("category") != "crud" or o.get("stage_hint"):
+                    continue
+                if o.get("linked_transitions") or o["name"] in act_names \
+                        or (e["id"], o["name"]) in linked:
+                    continue
+                if "无对应转换" not in (o.get("note") or {}).get("comment", ""):
+                    continue        # 未声明豁免 → J5 已警告，不重复
+                blob = "".join(o.get("expected_results") or [])
+                hit = next((s for s in states if s in blob), None)
+                if hit is None:
+                    continue
+                r.warn("J23", self._hint(
+                    f"{e['id']}.{o['name']}",
+                    f"声明「无对应转换」但 expected_results 提及状态值[{hit}]，"
+                    "且无 stage_hint/挂接/同动作转换——实际推动生命周期却无阶段锚定",
+                    "二选一：声明 stage_hint（anchor_state 落点，证据=流程表阶段列"
+                    "/章节句写入 note.comment）；或修正豁免声明"), e["id"])
 
     # 1. 引用完整性
     def c01_reference_integrity(self):

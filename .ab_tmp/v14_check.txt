@@ -1,0 +1,80 @@
+critical 歧义（10 项），已输出中断 Schema: .ab_tmp/v14_check.json
+回喂 JSON（glm5pr §5，投给 LLM 再生成）:
+[
+  {
+    "check": "C20",
+    "labels": [
+      "BR-006",
+      "BR-009",
+      "BR-012",
+      "BR-013"
+    ],
+    "expected": "分支维度[项目类型]: 无任何 BR 的 note.branch_dimension 承载。修法：建/改一条 BR 并在 note 挂 branch_dimension。示例：候选承载: BR-006[词], BR-009[实体], BR-012[实体], BR-013[实体]; m.add_br(..., note={\"branch_dimension\": \"项目类型\"})"
+  },
+  {
+    "check": "C20",
+    "labels": [
+      "BR-001",
+      "BR-002",
+      "BR-003",
+      "BR-010",
+      "BR-017"
+    ],
+    "expected": "分支维度[报名审核结果]: 无任何 BR 的 note.branch_dimension 承载。修法：建/改一条 BR 并在 note 挂 branch_dimension。示例：候选承载: BR-002[值], BR-001[词], BR-003[词], BR-010[词], BR-017[实体]; m.add_br(..., note={\"branch_dimension\": \"报名审核结果\"})"
+  },
+  {
+    "check": "C20",
+    "labels": [
+      "BR-001",
+      "BR-002",
+      "BR-003",
+      "BR-010"
+    ],
+    "expected": "分支维度[实验室审核结果]: 无任何 BR 的 note.branch_dimension 承载。修法：建/改一条 BR 并在 note 挂 branch_dimension。示例：候选承载: BR-002[值], BR-001[词], BR-003[词], BR-010[词]; m.add_br(..., note={\"branch_dimension\": \"实验室审核结果\"})"
+  },
+  {
+    "check": "J3",
+    "labels": [],
+    "expected": "E-XM.项目状态: 同一维度重复 frm=None 出生：T-001 / T-003。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm"
+  },
+  {
+    "check": "J3",
+    "labels": [],
+    "expected": "E-BMJL.报名记录状态: 同一维度重复 frm=None 出生：T-022 / T-023。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm"
+  },
+  {
+    "check": "J3",
+    "labels": [],
+    "expected": "E-BMJL.预通知状态: 同一维度重复 frm=None 出生：T-035 / T-036。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm"
+  },
+  {
+    "check": "J3",
+    "labels": [],
+    "expected": "E-BMJL.报名记录样品状态: 同一维度重复 frm=None 出生：T-046 / T-047。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm"
+  },
+  {
+    "check": "J3",
+    "labels": [],
+    "expected": "E-BMJL.费用状态: 同一维度重复 frm=None 出生：T-050 / T-051。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm"
+  },
+  {
+    "check": "J3",
+    "labels": [],
+    "expected": "E-BMJL.发票状态: 同一维度重复 frm=None 出生：T-053 / T-054。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm"
+  },
+  {
+    "check": "J3",
+    "labels": [],
+    "expected": "E-JFTZ.缴费通知单状态: 同一维度重复 frm=None 出生：T-056 / T-057。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm"
+  }
+]
+  [1] AMB-VAL-001 [C20] 分支维度[项目类型]: 无任何 BR 的 note.branch_dimension 承载。修法：建/改一条 BR 并在 note 挂 branch_dimension。示例：候选承载: BR-006[词], BR-009[实体], BR-012[实体], BR-013[实体]; m.add_br(..., note={"branch_dimension": "项目类型"})
+  [2] AMB-VAL-002 [C20] 分支维度[报名审核结果]: 无任何 BR 的 note.branch_dimension 承载。修法：建/改一条 BR 并在 note 挂 branch_dimension。示例：候选承载: BR-002[值], BR-001[词], BR-003[词], BR-010[词], BR-017[实体]; m.add_br(..., note={"branch_dimension": "报名审核结果"})
+  [3] AMB-VAL-003 [C20] 分支维度[实验室审核结果]: 无任何 BR 的 note.branch_dimension 承载。修法：建/改一条 BR 并在 note 挂 branch_dimension。示例：候选承载: BR-002[值], BR-001[词], BR-003[词], BR-010[词]; m.add_br(..., note={"branch_dimension": "实验室审核结果"})
+  [4] AMB-VAL-004 [J3] E-XM.项目状态: 同一维度重复 frm=None 出生：T-001 / T-003。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm
+  [5] AMB-VAL-005 [J3] E-BMJL.报名记录状态: 同一维度重复 frm=None 出生：T-022 / T-023。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm
+  [6] AMB-VAL-006 [J3] E-BMJL.预通知状态: 同一维度重复 frm=None 出生：T-035 / T-036。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm
+  [7] AMB-VAL-007 [J3] E-BMJL.报名记录样品状态: 同一维度重复 frm=None 出生：T-046 / T-047。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm
+  [8] AMB-VAL-008 [J3] E-BMJL.费用状态: 同一维度重复 frm=None 出生：T-050 / T-051。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm
+  [9] AMB-VAL-009 [J3] E-BMJL.发票状态: 同一维度重复 frm=None 出生：T-053 / T-054。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm
+  [10] AMB-VAL-010 [J3] E-JFTZ.缴费通知单状态: 同一维度重复 frm=None 出生：T-056 / T-057。修法：仅互斥 branch_values 可分立；否则合并为一行创建或迁移到真实 frm

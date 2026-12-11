@@ -1,367 +1,404 @@
 # 需求文档 → Python DSL 转换
 
-## 0 总则
+## §0 元契约
 
-1. 实体/状态/转换由 §2 事件台账推导，判据唯一，无模式枚举。
-2. 义务两类：机制契约（§1 契约表——框架机械核验，违反经 §5 回喂修复，正文不复述义务）；语义项由你负责（准入判据/台账完备/情形分合/因果鉴别/标注诚实——无机械兜底）。
-3. 顺序：§2 台账 → Step 1 实体 → Step 2 分支 → Step 3 转换 → §3.3 op-转换关联登记 → Step 4 约束；每步以上一步产物为输入，推导中发现漏事件可回补台账重推。转换行的全部落盘检查（含创建转换五查）收束于 §3.1。
-4. `build()` 交付后仅框架回喂可改（写作过程中的推导迭代、回补台账不受限）；动词/权限回写不算回修。装配期归一（编号移交、target_transition 回填、角色引用归一）框架自理，作者免回填。
+**规则体系与优先序**：铁律 > 判定规则（R1–R14）> 编码规则（§5）> 示例（§7）。示例只演示结构，词汇一律可替换。
 
-## 1 契约
+**规则唯一出处**：
+- 运行时规则：每条规则一个 ID、一个规范位置；他处与规范位置表述不一致时，以规范位置为准。
+- 维护者约束（非运行时）：他处只引用（如"见 R7②"），禁止复述；新增规则须先指定规范位置。
 
-- 术语：XC＝跨实体约束（`add_xc` 产物）；BR＝业务规则（`add_br` 产物）；镜像＝跨实体 precondition 复制为 XC；事件台账＝`build()` 内的 `add_event` 调用序列，是数据文件本体；编号移交＝数据文件只写局部标签，正式编号由框架分配。
-- 输出：`srs_data/<文档名>.py`，单 `build()`，头为 `add_event` 序列。形态三种：数据文件 / critical 中断 JSON / 断点锚点。`build()` 内仅骨架与 API 调用。
-- 骨架逐字保留（docstring、import、build 头尾、DomainModel 绑定、台账段位）：
+**判定规则五段式与快慢路径**：R 条目可按「判据 → 证据 → 消歧 → 缺省 → 登记」书写（R1、R5 为范例，其余条目按需采用，不强制贴标签）。五段是规则的结构，不是每个案例的仪式——判据命中且各证据序一致时直接落盘（快路径）；仅当证据序冲突、证据无法定位或存在多候选时进入消歧与登记（慢路径）。
+
+**不确定性出口决策表**（唯一规范位置；他处只引用表号）：
+
+| # | 情形 | 处置 | 产物 | 登记类型 |
+|---|---|---|---|---|
+| 1 | 原文双方信号冲突且可取舍 | 按高优先证据取舍 | 取舍结果落盘 | `信号冲突` |
+| 2 | 情形未被任何 R 覆盖 | 类推最接近规则 | 类推结果落盘 | `规则缺位`（裁决栏写「类推自 R<n>，差异：<…>」） |
+| 3 | 多候选同等强度、证据不足 | 并列落盘 | A/B 均保留 | `信号冲突`（裁决栏写「并列保留 A/B」） |
+| 4 | 口径不一致不构成矛盾 | 不改判定 | `note={"ambiguity": "…"}` | 不登记 |
+| 5 | 增量文档未描述的基础状态 | 不判 critical | 标 `out_of_scope` | `豁免` |
+| 6 | 继续执行会产生系统性错误产物 | critical 中断 | — | — |
+| 7 | 框架 C 码回喂 | 修复类（C03/C08/C12/C31）按 §6.1 修至清零，不中断；error 类（C15/C32）修复失败 → critical | 修正产物 | 按需 |
+
+出口 3 是通用许可，适用于 actor、归属、读法、创建动作等一切多候选判定。出口 6 仅两类：枚举缺失且无任何推据；核心矛盾不可取舍。单点矛盾优先并列保留，不得以中断代替裁决。出口 7 分两类：修复类 C 码（C03 锚点降级/C08 组合降级/C12/C31 分支回填）走 §6.1 修复回路，不中断、不适用出口 6；error 类（C15 引文造假/C32 状态面挂错实体）修复失败才由 assemble 按 critical 中断。
+
+**登记校准**（写登记册前自测，防滥用与闲置）：
+- 异读测试：换一个称职读者是否可能做出不同选择？不可能 → 不登记。
+- 指条测试：任何偏离规则字面的处理，能否指出所遵循的那一款？指不出 → 必须登记 `规则缺位`。
+
+**标注成对**：推断与依据必须同现——状态值入维度 `inferred` + note 依据；op 用 `N(inferred=True, comment=…)`；转换/结构/BR 入 `note={"inferred": True, "comment": "依据…"}`。有据推断必标，无据不立。
+
+**骨架**（逐字保留）：
 
 ```python
 """<文档名> 需求数据。"""
 from srs_pipeline import DomainModel, N, attr, op, precond, state_ref
 
+# ===== 文档类型：<全新建设 | 增量升级>（依据：<动词形态证据>）=====
+
+# ===== 角色别名归并 =====
+# <规范名> ← <原文称谓>（出处章节）
+
 def build() -> DomainModel:
-    m = DomainModel(source="<文件名，无则填 未命名文档>", document_scope="<章节号清单>")
-    # ===== 事件台账（§2）=====
+    m = DomainModel(source="<文件名>", document_scope="<scope，语法见 §5.6>")
+    # ===== 事件台账（序 1）=====
     m.set_prohibition_config(config={...})
-    # Step 1→3
-    # ===== op-转换关联（§3.3：转换全部落盘后逐条登记）=====
-    # Step 4
+    # 序 2 词表（上行）；序 3 角色（add_role / add_permission）
+    # ===== 序 5→8（实体 / 结构 / 分支 / 转换）=====
+    # ===== op-转换关联（R14，序 9）=====
+    # 序 10 因果、序 11 约束
+    # ===== 裁决登记册 =====
+    # [D1] 类型：… | 情形：… | 裁决：… | 引用：…
     return m
 ```
 
-- 元数据结构化落盘供框架校验。document_scope＝章节号清单（"§4.1；§6.2；§7.2–§7.9"，平行流程差异说明附后）；产物 source_ref 须落在声明章节内；收缩平行流程 → 分支降属性或补最小链，差异注于 scope。
-- 编号：事件 `e01…`、转换 `t01…`、XC `x01…`、BR `b01…`、invalid `i01…`、角色 `r01…`（小写无横线）；实体 ID＝`E-{2~6 字母缩写}`；角色 id 直接落盘，引用一律走 `name`。
-- API 全用关键字参数，唯一例外 `state_ref` 三参同型可位置式。
-- source_ref 非空且可定位原文，子项号真实，复合引用以 `；` 分隔。XC 继承宿主 source_ref：镜像/联动取 `source_transition` 所指转换的 ref；4.5判取持有对应 precondition 的转换的 ref。
-- critical（枚举缺失无推据/核心矛盾不可取舍）→ 立即停止，仅输出中断 JSON；其余 minor 假设填充＋inferred；口径不一致但不构成矛盾 → 两口径并列写入 `note={"ambiguity": "..."}`，由框架收集。截断续传锚点：`断点位置: Step {N} | 已完成: {标签列表} | 下一个待处理: {标签及未完成字段}`。
-- 回写：Step 1–4 发现新动词/新角色/操作归属，在当前位置插入追加调用（注释标来源 Step）；`action_verbs` 追加去重，`permission` 同角色取并集。
-- inferred 标注（推断与依据成对落盘）：状态值→维度级 `inferred` 列表＋`note` 依据；attr/op→`N(inferred=True, comment=…)`；转换/结构/BR→`note={"inferred": True, "comment": …}`；XC/IT 无 note，继承源。
+**编号**：事件 e01…、转换 t01…（同根后缀 t02b）、XC x01…、BR b01…、invalid i01…、角色 r01…、登记册 D1…；实体 ID `E-{2~6字母}`；角色引用一律 name；API 全关键字参数（`state_ref` 三参可位置式）。全文统一用「序 N」指代 §4 执行序列的步骤号，不使用 Step。
 
-- 判定自报（命中级次/型别写入对应 note/evidence，供框架结构化核）：direction 注⓪–⑤；结构四元注 a/b/c/d；分支三型注①②③（evidence）；op category 特殊类注①–④；BR restrictive=True 注命中强制原词。
-- 铁律：文档即数据（矛盾→critical）；空值规范（缺省 `[]`，critical 豁免）；不脑补（无据不立；有据推断必落 inferred＋依据——不是不推断）；字符原样转录。
+**铁律**：文档即数据；矛盾按 §0 决策表处置；空值缺省 `[]`；字符原样转录（弯引号与箭头的转写规则唯一出处见 §5.7）；无据不立、有据推断必标；**不得为消除校验告警补造数据**。
 
-### 机制契约（框架产物级校验兜底）
+## §1 执行总则（agent 协议）
 
-下列义务由框架在产物上机械核验，违反按 §5 回喂修复；正文只留判据与例外，义务不再复述。准入判据/台账完备/因果鉴别系语义项，无机械兜底。
+**1.1 文档类型检查点**（动笔前唯一前置判断，一问定型）：本文档是全新建设还是增量升级？证据 = 动词形态（"系统应…" vs "本次升级新增…"）+ 是否指称既有系统。影响三处：① critical 边界——增量文档未描述的基础状态走决策表出口 5；② 状态面准入阈值（见 §2.2）；③ scope 默认——增量文档 scope 收缩至升级章节，排除清单附理由。
 
-| 契约 | 义务（框架机械核验） |
+**1.2 推理序 ≠ 成文序**：成文按骨架序；推理按下列草稿序，草稿不输出：
+① 状态空间表——通读后先定实体 ID、维度、states、initial（R1–R3 在此完成）；
+② 事件清单——逐表逐行列事件，核对每条 (entity, dimension) 已在草稿①中，不在则回补①再继续；
+③ 体量估算（见 1.3）；
+④ 按骨架成文，成文过程中发现漏事件可回补，但已定义的实体/维度不回改——确需改判时登记册留痕后改。
+
+**1.3 体量估算与分片决策**（写第一个字之前完成）：事件数 ≈ 全部流程表非空状态单元格数；转换数 ≈ 事件数 × 1.2。合计超 150 条或预估输出超限 → 启用 §6.3 分片协议，禁止写到中途再补救。
+
+**1.4 检索义务**（下列判断必须以全文检索结果为据，禁止凭已读内容回忆；检索词与命中结论记入工作草稿，不入产物）：
+
+| 判断 | 检索动作 |
 |---|---|
-| J1 落盘存在性 | 执行序列各行 API ≥1 次真实调用（有可登记内容时），零调用＝漏节 |
-| J2 引用可定位 | 转换 frm/to、state_ref 三元组、link_op 目标 tid、actor∈角色 name、dimension∈实体维度、branch_values⊆分支值域；prohibit_keywords 每条有产物 source_ref；交付无残留「[待写入」标记 |
-| J3 单次出生 | 一维度仅一个 initial、仅一个 frm=None 创建转换，实体不得双出生 |
-| J4 首现覆盖 | 每条事件的首现动作在其 (entity, dimension) 有对应转换（eid↔tid 对称差为空） |
-| J5 op 挂点 | 有状态迁移语义的 op：内联 linked_transitions 与 §3.3 显式登记至少一处非空，两处全缺＝漏登 |
-| J6 孤岛留痕 | 孤岛维度 note 必含三要素：回查章节＋命中语句＋不立依据 |
-| J7 schema 合规 | 列表字段显式赋值（空则 []，critical 中断 JSON 不受此限）；config 仅两键限调一次；枚举值合法；source_ref 落在 document_scope 内 |
-| J8 成对门禁 | 聚合/记录成对动作：聚合级行前置含与记录行一致的跨主体 state_ref 门禁 |
-| J9 伴随创建 | 判 (b) 实体的创建转换携指向父实体已存在态的 state_ref（同动作共创建除外，见五查①） |
-| J10 多面出生 | 同动作建立同实体其他维度出生值 → 创建行 expected_results 逐面声明「{维度名}初始为{值}」 |
-| J11 因果唯一 | 同 (frm,to) 仅一条 add_causal，重复写入仅升级不新增 |
-| J12 单据身份 | 同 action 跨互斥分支组且 from 集不同 → note.doc_identity 必填 |
-| J13 分支归属 | 平行流程型各分支后续推进转换一律声明 branch_values（漏声明 → 相位成环） |
+| 状态面准入（语句类证据计数） | 检索状态值原词，统计非同一功能复述的命中处 |
+| 孤岛回查（R5） | 检索该状态值，逐条核对命中句是否含状态变化动词、可否定位于流程位置 |
+| 顿号/斜杠消歧（§2.3） | 分别检索两值，核对是否独立成格/独立成句；检索后继行动作词 |
+| 角色称谓归并（序 3） | 检索每个称谓，统计出现章节，判定同章同指还是跨章分立 |
+| 首现覆盖（R7⑤） | 检索动作词，定位其在流程表首次出现行 |
+| 台账正向完备（§2.5） | 检索全部状态变化语句，逐条指认事件或排除理由 |
+| 分支信号回查（R4） | 检索「支持…两种」「根据…选择」「…方式」「…类型」等句式（含功能章节，不限于流程表），逐条判定注册分支维度、降属性或排除 |
+| 禁用词可定位 | 检索每个拟入表 prohibit_keyword 的原词，原文未命中则不入表 |
 
-## 2 事件台账
+允许仅凭局部语境判断的：落点判定①–②、direction、priority、restrictive、op category。
 
-事件＝业务动作使某主体情形空间变化的记录，每事件一条 `add_event` 调用：
+**1.5 source_ref 取值序**：① 文档自带稳定 ID（需求编号如 FR-XX、用例 ID、表格行号）→ ② 章节号 → ③ 章节号+标题词。禁止新造文档中不存在的编号；复合引用以 `；` 分隔；目录与正文章节号不一致时取正文真实章节号。XC 的 source_ref 取其 source_transition 所指转换的 ref。**复合引用书写序**：章节号 token 置首、稳定 ID 居次，形如 `"20.4.1.2实验室审核；FR-LAB-02"`——框架按 `；` 拆分后逐 token 匹配 scope，FR- 置首会因无章节 token 被判越界。
+
+**1.6 图示规则**：图示与文字冲突 → 以可定位的文字为准；图内独有信息 → `ambiguity` 登记，注明"图示来源"。
+
+## §2 阅读协议
+
+**2.0 术语定义**（本节三条为全文唯一出处）：
+- **快照读法**：同一动作使状态链式推进，值 A 为直接落点（frm→A），值 B 为同动作的后续驻留（A→B，同 action/actor）。
+- **并列读法**：值 A、值 B 为同一单元格内的两个可选落点，互斥或各自独立成句，不构成先后关系；按 R6 拆事件。
+- **双 frm 平行读法**（禁止）：对同一单元格的两个值分别立两条 frm 相同的转换，即把一个落点读成两个平行起点。正确路径为 §2.3 消歧后落快照链或并列描述。
+- **自环跳级**：转换 frm==to（状态值不变）但按流程语义属于推进；direction 判 forward 并标 inferred（R11 ⑤）。
+
+**2.1 落点判定**（按序命中即止）：
+① 动作使某主体情形空间变化 → 记事件（落在其他实体则记那个实体）；
+② 无情形落点 → 用户操作入 operations，约束措辞入 BR，系统行为（定时/自动）入 BR（notification/timing/performance）。
+事件仅变更属性 → 不立状态，入 operations。
+
+**2.2 状态面准入**（文档类型感知）：
+- 证据类型：a 枚举表行 / b 流程表列直给 / c 状态变化语句 / d 功能章节作为操作前置或筛选条件引用。
+- 全新文档：a 或 b，或 c ≥2 处（非同一功能复述，按 §1.4 检索计数）。
+- 增量文档：a、b、d 任一，或 c 1 处 + 明确状态词（标 inferred 依据）。
+
+**2.3 单元格与并列符消歧**（逐表局部执行，无全局断言）：
+- 空单元格三义——持续未变（缺省）/ 与本行无关 / 该阶段不适用。消歧：查同行他列、查原始合并范围（HTML rowspan/colspan 展开后的空白不等于无状态）、查阶段叙述；无法消歧按缺省并 ambiguity 登记。
+- 顿号"值A、值B"：第一步（检索），两值是否在文档他处独立成格/成句 → 是则判并列读法（按 R6 拆事件）；第二步，相邻后继行起始值是否等于值 B → 是则快照读法成立；第三步，无法消歧 → 缺省快照，ambiguity 登记"顿号读法存疑"。
+- 斜杠"值A/值B"：第一步，两值互斥 → 或语义分支，逐值拆行，拆行值须为直接落点；第二步，值 B 为撤销/作废/退回类后继态 → 不得立为第二出生行，回推真实 frm，动作未单列时 inferred 补动作入 operations；第三步，无法消歧 → 缺省或语义，ambiguity 登记。
+- 禁止双 frm 平行读法（定义见 §2.0）。
+
+**2.4 聚合级铁律**（唯一出处）：聚合级 = 结构关系中父实体一侧，记录级 = 子实体一侧。同一动作同时改变父子两侧状态面时，父侧转换 precondition 必须含子侧前置值（`自身状态值；E-子.状态值`，门禁落 state_ref 全锚点）。例外：子侧前置为"初始"（同动作共创建）→ 不适用，按 R7① 处理。
+
+**2.5 台账正向完备**（交付前按 §1.4 检索执行）：原文每个状态变化语句都能指到一条事件，或给出落点①–②的排除理由。
+
+**事件格式**：`add_event(eid, entity, dimension, action, actor, precondition, consequence, source_ref)`。action 原文逐字；consequence 在情形空间取值，停留原情形落为自环；一事件仅一个 (entity, dimension)；precondition 无内容填 `"初始"`，其余为自身状态值或 `自身状态值；E-ID.状态值`。
+
+## §3 判定树
+
+（各条适用 §0 快慢路径：证据序一致直接落盘；冲突/无法定位/多候选才走消歧与登记。）
+
+**R1 状态面归属**
+- 判据：承载主体 = 使该状态变化的动作所作用的业务对象。
+- 证据序：① 流程表该列首现行的动作承载主体（首现早于某实体创建动作 → 该实体不可能承载）；② 原文枚举表分组主体；③ 语义最近实体。
+- 消歧：两序冲突 → 按高优先序建维、低优先序入 ambiguity，走决策表出口 1；①在平行分支间指向不同主体 → 按分支分别判定，指向主体无包含关系 → 各自独立建实体并登记"平行分支承载互斥"；有包含关系 → 按③统一并登记。
+- 缺省：三序均无法定位 → 保孤岛。
+- 登记：偏离①②③字面顺序必登记。落盘序 5，终检 R7⑤。
+
+**R2 实体拆分**：默认随枚举分组不拆；流程表列名不是独立实体证据。拆分须同时满足 ≥2 项——独立创建动作 / 存在性可选或非 1:1 / 独立查询或维护入口。1:1 共创建且无独立创建动作的状态面为内嵌，禁止升格；判 (b) 仅限以独立名词单列的单据对象。拆与不拆均登记。落盘序 4。
+
+**R3 值分合与命名**：Accept(S) = 以 S 为前置可执行的动作集合（含跨主体门禁）。Accept 异 → 分立；相同比后果，异分立、全同合并；皆空比终局语义。命名：枚举原词 > 散见原词（note 出处）> 语义命名。多候选且证据不足 → 禁单选，走决策表出口 3。states 按原文枚举序；值域 = 枚举表值 ∪ 台账推导值。落盘序 5。
+
+**R4 分支注册**：准入 = 可锚定转换（影响状态机路径或转换结果）。三型：① 配置型；② 运行时选择型（"根据…选择"）——**包括不改变状态路径、仅改变计分口径/展示/结果的维度**（如"支持分值和权重两种评价方式"）：仍须注册，impact_scope 取"转换结果"，相关转换按 R12 结果差异型落盘；禁止以"不改路径"为由降为属性；③ 隐式分支（表格列维度、多 BR 共同体现）。禁止目标状态本身作维度；纯查询筛选、角色差异仅作属性/role。逐 value 查台账锚点，无锚点 → 降属性或按 scope 补最小链。落盘序 7，三向互锁：转换层用到的分支维度必须已注册 / 未注册维度不得带 branch_values / impact_scope 为"转换结果"的维度其转换必须按结果差异型落盘。
+
+**R5 孤岛与无出边**：枚举值无入边（非 initial）或无出边 → 按 §1.4 检索回查阶段叙述、职责、功能章节。补边准入（任一成立）：A 含状态变化动词且可定位流程位置（仅职责无位置不补）；B 状态值被功能章节作为操作前置/筛选条件引用 → 按枚举序补最小链；C 另一实体同阶段状态面在该行有落点且枚举含对应值 → 补映射链；D 阶段标题语义对应 → 该阶段首行动作承载入边。**补边转换的 confidence 落点**：`add_trans` 无 confidence 形参，统一写入 `note={"inferred": True, "comment": "R5 补边（A/B/C/D），confidence=medium"}`；补边系 R5 本身覆盖的行为，不立登记册条目（指条测试指向 R5，异读测试无分歧）。皆无 → 孤岛保留，note 记三要素（回查章节 + 命中语句 + 不立依据）。无出边值三选一：补链 / 入 terminal / 孤岛标注；具名终态但有出边 → 以推导为准加 note。关联禁令：按钮可见性、异步提示的触发条件为另一实体既有状态 → op 加 stage_hint 承载，不立状态机。落盘序 1 或 5。
+
+**R6 同动作多状态面**：拆多条 add_event，action/actor 相同，转换 note 互引。落盘序 1。
+
+**R7 创建转换六查**（frm=None 仅限创建转换）：
+- ① 伴随创建前置：判 (b) 实体的创建转换携指向父实体已存在态的 state_ref；父状态由本动作同批建立 → 不携，note 自报「同动作共创建」。composition 子实体的拆行创建转换按 J9 三出路之一落盘：携父门禁 state_ref / note 自报「同动作共创建」（父状态同批建立时）/ 同动作已在父实体存在（框架自动识别）。
+- ② 多面出生值唯一承载：同动作拆出多条创建转换时，多面出生值集中写在首条创建转换（按流程表列序取第一），expected_results 逐面写「{维度名}初始为{值}」（面名照维度注册名）；其余拆行只写本面，note 注「多面出生见 tXX」。**兼容条款**：若框架按动作聚合校验出生值（J10），各拆行须回填同动作全部出生值声明，note 仍注「多面出生见 tXX」。
+- ③④ 见 R10、R12。
+- ⑤ 首现动作：action 为该状态面首现动作（按 §1.4 检索定位）；平行流程各分支表独立判定首现行（该列全空则由本分支创建动作的多面出生承载）；首现早于本实体创建动作 → 按 R1 改判并登记。
+- ⑥ **initial 创建转换**：每个维度的 initial 必须有 `frm=None` 的创建转换；流程表首现即有值的维度，按⑤各分支独立判定首现动作并补建（各携 branch_values，initial 由文档首现分支承载，另一分支注「平行分支创建，initial 承载见 tXX」）。
+- 平行分支双创建：同一维度两分支创建落点不同时，initial 取文档首现分支落点；另一分支创建转换保留（frm=None，携 branch_values），走决策表出口 1。落盘序 8。
+
+**R8 顿号/斜杠**：见 §2.3（唯一出处）。跨维度的顿号按 R6。
+
+**R9 幂等操作**：有独立状态迁移语句 → 按 R6 登记；否则 op 承载（note 注"仅首次经 XX 转换"），不立自环事件。
+
+**R10 单据身份**：转换建立或承载分支实义单据，或同 action 跨分支不同 frm → note 声明 doc_identity，expected_results 用「〈实义单据〉〈载体词〉〈动作〉」；action 沿用系统功能词不改名；载体类别词只标识单据类别，不标识具体单据。落盘序 8。
+
+**R11 direction / priority / traits**
+- direction（语义类判定，例词仅提示）：
+  ⓪ frm=None → forward，不再判。
+  ① 回退类（退回/驳回/撤销/作废/关闭/终止/失效）→ backward；侧挂类（暂停/挂起/停用/冻结）→ lateral；恢复类（恢复/启用/重启/解冻）→ resume；自环跳级（定义见 §2.0）按⑤。
+  ② to 为侧挂 → lateral；frm 为侧挂 → resume（to 侧先判，均为侧挂回①）。
+  ③④ 按枚举序：frm 先于 to → forward；后于 → backward。
+  ⑤ 仅自环 → forward + inferred。
+  语义优先：③④与流程语义冲突（含循环状态机、平行流程创建次序互逆）→ 语义优先，走决策表出口 1 并在 comment 自报。**自报字面格式见 §5.4。**
+- priority：P0 主流程必经；P1 分支/回退等必需非主路径；P2 辅助；无法判定 → P1 + inferred。
+- traits：audit 留痕 / rollback 回退 / branch 分支（两型均标）/ time_sensitive 时限 / data_constraint 前置校验；超时/自动触发改状态 → role="system"（system 不入 roles，仅作转换 role 取值）。落盘序 8。
+
+**R12 分支落盘**：路径分歧 → 分立多条，各携分支值 precondition（constraint）、`branch_values=[本条仅在的分支值]`、role 取该分支执行者、标签同根后缀（t02/t02b）、traits 含 branch、note.branch_dimension。结果差异（路径落点同，仅措辞/口径/计分方式异）→ 共用一条，expected_results 逐值「若{维度}={值}，则…」，不声明 branch_values。归属铁律：(frm,to) 仅在单分支出现 → 必须声明；两分支皆有 → 共享，**当框架要求机读时以 `branch_values=[全部已注册值]` 显式表达共享（语义等价，登记册注「全值声明即共享」）**；平行流程型（同维度多章节各有完整生命周期、创建转换落点次序互逆）各分支全部后续推进转换均须声明，仅共有收尾共享。序 7 指向：路径分歧各 value 指向分支首条（创建）转换，结果差异指向共用转换；target_transition 以 action 词为锚，同动作多转换时括注消歧。落盘序 8。
+
+**R13 因果**：Q1 X 变直接致 Y 变？需额外操作 → 约束，标 `[待写入: 序 11 XC]`；Q2 门禁已由 Y 侧 precondition 或既有 XC 表达 → 不写因果；Q3 上级作下级门禁 → 约束并标记，下级全完成上级自动推进 → 因果。**同动作共创建的出生同步不写因果**：判(b)/(c) composition 对的创建初始化由序5 lifecycle 承载，同动作拆行联动由序9 op_link 承载，序10 仅收跨动作级联——否则下游义务模型 lifecycle/auto 两 lane 会各生成同边 CO，洞4校验拒绝（同 (enabler,dependent) 边不允许跨 causal_type 共存）。trigger_source：desc / expected_results / action / bidi_coupling；evidence_transitions 必填（desc 可空加 comment）；confidence 显式 high、推导 medium。零调用须豁免登记（格式见 §5.5）。落盘序 10。
+
+**R14 op-转换关联**：转换全部落盘后、序 11 前，逐实体对照 ops 与 add_trans，凡有状态迁移语义的 op 逐一登记（依据 = action 语义 + frm→to）；跨实体 note 点名目标实体；全文零调用须豁免登记。落盘序 9。
+
+## §4 执行序列
+
+表序落位不跳步，小节 API 即落盘义务；零调用仅在下表条件成立并登记豁免时合法：
+
+| 序 | 步 | API | 规则 | 零调用处置 |
+|---|---|---|---|---|
+| 1 | 台账 | add_event ×N | §2、R6 | 仅全文无状态变化语句时豁免登记 |
+| 2 | 词表 | set_prohibition_config 限一次 | 动作词根（去名词成分；操作/处理/进行类不入） | 不可为零 |
+| 3 | 角色 | add_role、add_permission | §1.4 检索归并 | 无角色描述时豁免登记 |
+| 4 | 分组/推导 | （草稿①完成） | R1–R3 | — |
+| 5 | 实体 | add_entity | 见下 | 不可为零 |
+| 6 | 结构 | add_structural | 四元判定 | 单实体文档豁免登记 |
+| 7 | 分支 | add_branch_dimension | R4 | 无分支维度豁免登记 |
+| 8 | 转换 | add_trans（precond/state_ref 随行） | R7–R12（含 initial 创建转换 R7⑥） | 不可为零 |
+| 9 | op关联 | link_op_transition | R14 | 无状态迁移 op 时豁免登记 |
+| 10 | 因果 | add_causal | R13 | 无直接因果豁免登记 |
+| 11 | 约束 | add_invalid、add_xc、add_br | 见下 | invalid 无明文禁止句豁免登记 |
+
+**config 键名**：至少含 `action_verbs` 与 `prohibit_keywords`；`negation_prefixes` 与 `success_hints` 可选（框架有缺省，缺省行为以 `model.py` docstring 为准）。
+
+**角色步细则**：name 原文逐字；无执行者标 readonly；归并仅限同一功能语句或同一章节内指称同一主体的两称（按 §1.4 检索统计章节），写入「角色别名归并」注释段；跨章节管理类称谓分立注册；门户角色与业务主体角色不归并；外部系统/设备注册为 role 并 `note={"external": True}`，框架不支持时映射 `role="system"` 并 note 点名真实主体。permission 的 operations = 具体操作名（限 session/ui/file/query/config 及不改状态 crud）。
+
+**回写清单**（交付前集中核对）：□ 新动词 → action_verbs；□ 新角色（含外部主体）→ add_role；□ 新分支信号 → add_branch_dimension；□ 每个已注册分支维度 → 至少一条 BR 的 note.branch_dimension 承载；□ 斜杠例外/回退动作/系统动作 → operations；□ 权限 → add_permission。
+
+**分类**：core = 状态枚举/多步骤多角色/审批链/独立载体/可独立循环（交集归 core），其余 managed。tags：approvable 有审批类转换；multi-state ≥2 维度；expirable 有失效/过期转换或 BR；collaborative 多角色操作同一维度；configurable 有 is_config 属性。
+
+**operations 粒度**：op = 一个用户可感知的独立操作（按钮/菜单入口级）；同一页面多个筛选与查询控件合并为一个 query op；批量与单条操作分立；通知语义由 BR 承载；名称实体内唯一。category 按序命中注序号：① file（上传/下载/导出/导入）② session（登录/登出）③ ui（页面导航与界面交互，无数据变更）④ config（配置变更，不改业务状态）＞ crud ＞ query。expected_results 逐字取原文可观察结果，未述补加 inferred；note.role 必填。**op 具状态迁移语义但无对应转换 → note.comment 写「无对应转换：理由」。**
+
+**crud 生命周期锚定义务（stage_hint_gap）**：crud op 无同动作转换（全模型）且无挂接时二选一——① 实际推动生命周期 → op 声明 stage_hint（anchor_state 优先），证据=流程表阶段列/章节句写入 note.comment；② 属性操作不迁移状态 → note.comment 写「无对应转换：理由」。声明②但 expected_results 提及已知状态值（≥3字）→ J23 矛盾警告进评审队列。
+
+**结构四元**（首条命中，成套取自同一行）：
+(a) A 为 B 提供配置/模板/分类且 B 独立创建 → reference/configuration_source；
+(b) B 无独立创建、随 A 创建自动入 initial、每条 A 必有 B → composition/business_ownership；
+(c) B 有独立创建、为 core 且有 dependent，A 为业务归属容器 → composition/business_ownership；
+(d) B 有独立创建/前置条件/可能永不创建且不满足 (a)–(c) → reference/configuration_source。
+优先级即列表序（首条命中），无附加对偶优先级【维护注：原始文本此位置 token 丢失，曾推定为「(c) 先于 (d)」；与首条命中冗余，已删——回源核对如另有对偶规则再补】。修正规则：A 仅为发起人/持有人 → 降级为 reference；B 核心产出属第三方 C → 改判 C→B；判 (b) 且 1:1 → 复核「每条 A 必有 B」，可能无 B 归 (d)。cardinality 父→子；M:N 无方向动词按叙述顺序。dependent：文档直写 B 的下级实体则有，未写则无加 medium，后续揭示升。**结构 note 须按 §5.4 格式自报判定级次。**
+
+**invalid**：仅明文禁止的状态转换。**XC**：xc_source 见 §5.2；source_transition 填达 source_state 的生产者转换；镜像可省略（框架补）；联动 target_transition 必填。**BR**：仅规范性约束句，一句一 BR；category 与 restrictive 见 §5.2/§5.3；authorization 角色入 note.role（多角色写列表）；**多实体 BR 必填 constrained_entity**（增删改 → 操作对象；对称规则 → 任一 involved 实体并在 note.comment 注明「代表实体」；平台级约束取最直接受影响实体）；**每个已注册分支维度至少由一条 BR 的 note.branch_dimensions 或 note.branch_dimension 承载**；涉及已注册分支维度 → branch_dimensions 含此维度；系统行为 BR 的 entities_involved = 作用目标实体。
+
+**交付前自查**（分两层）：
+- 可运行机械项——执行环境能跑 Python 时，必须实际执行 `build()`（枚举非法会在 build 期直接抛错，这是免费的第一轮回喂）；并逐条核数：每个事件的 (entity, dimension) 存在于实体表；每条转换 frm/to ∈ 对应 states；**每个维度的 initial 有 frm=None 创建转换**；branch_values 引用的维度已注册；每个非初态有入边或在 terminal 或有孤岛 note；每条 inferred 配对 note；每条登记册有引用；引用的 tid/eid 可定位；**产物字符串无弯引号与箭头（§5.7）**。
+- 语义自查（无机械兜底）——台账正向完备、准入判据（R2/R4/R5/状态面准入）、分支信号已按 §1.4 回查、因果鉴别（R13）、每条登记册裁决有原文依据或明示类推来源。
+
+## §5 编码规范
+
+**5.1 API 速查**：
 
 ```python
-m.add_event(eid, entity=E-ID, dimension, action, actor, precondition, consequence, source_ref)
-```
-
-- action＝原文动作短语逐字：主语线索承载 actor 语义（"管理处新增设备信息"保留原文，不改写为"设备新增"）。
-- consequence：在情形空间取值（停留原情形也算落点，落为自环）。
-- precondition＝自身状态值，或 `自身状态值；E-ID.状态值`（跨主体门禁；门禁值＝产出该门禁状态的动作的 consequence（该动作拆行时取对应分支行）），无内容填字符串 `"初始"`。
-
-**聚合/记录成对动作前置一致（铁律，契约 J8）**：同一动作既落记录级（明细/子记录实体）又落聚合级（父容器实体）状态面时，聚合级行前置＝「自身状态值；记录实体.记录行前置值」，不得只写自身状态值（漏写 → 跨主体门禁缺失，相位对齐与依赖连边失败，该动作用例错误前移）。记录行前置为「初始」（同动作共创建）→ 本条不适用，按五查①。例：编制结果报告——记录级 E-BMJL（结果已提交→报告/证书审核中）前置「结果已提交」，聚合级 E-XM.项目状态（进行中→报告审核中）前置须为「进行中；E-BMJL.结果已提交」。
-- 落点判定（按序）：① 动作使某主体情形空间变化 → 记该 (entity, dimension)；变化落在其他实体上 → 记那个实体。② 仅创建记录且该实体无状态面 → 非事件，转③。③ 无情形落点 → 用户可执行操作入 Step 1 operations；约束措辞入 Step 4 BR；系统行为（定时/自动触发、无状态落点，如"到期提醒"）入 Step 4 BR（notification/timing）。
-- **状态面准入**：状态面仅当有台账外支撑——枚举行/表格列直给，或非同一功能复述的 ≥2 处状态变化语句；功能文案单句（如「任务已开启，请稍后查看」）不立状态面，防两句文案放大成状态机。
-- 粒度：一事件一 (entity, dimension)；一动作多状态面 → 拆行，每状态面一条 `add_event`，action 与 actor 相同，关联仅由转换 note 互引承载。
-- 表格列：状态列取值随行动作变化 → 逐行逐列登记事件，entity＝承载主体。空单元格＝该列此阶段值持续未变，非无状态；后续动作的 frm 取推导链当前值，不取列内最近可见值直跳。单元格多值双形态：顿号并列（"值A、值B"）＝快照，逐值登记落点；斜杠（"值A/值B"）＝或语义分支值，逐值拆行登记，但拆行值须为该动作直接落点——后继态（撤销/作废/退回类）不得立为第二出生行（frm=None），须回推触发动作与真实 frm（原文未单列 → inferred 推导，动作入 operations）；一维度仅一个 initial。自环事件仅落动作的业务对象维度，行内其他列未变值按门禁判定写入 precondition，不立事件；他实体状态列的驻留值为动作对象/输入前提 → precondition；创建缺失 → minor 补一条创建事件（inferred 写依据）。台账完备性是根本职责，无机械兜底；交付前自查——原文每个状态变化语句均能指到台账事件，或给出落点判定③的排除理由。
-
-## Step 1 实体
-
-### 1.0 词表 → `m.set_prohibition_config()`
-
-`action_verbs`＝动作列动词词根（去名词成分，含复合动词）；操作动词经回写补入；无判别力词根（操作/处理/进行类）不入。`prohibit_keywords`＝复杂否定短语；`config` 仅含两键。
-
-### 1.1 角色 → `m.add_role()` / `m.add_permission()`
-
-来源 actor ∪ 权限章节；id=r01…；name＝原文逐字复制；无执行者 → readonly；system 不入 roles。permission 的 operations＝具体操作名（限 session/ui/file/query/config 及不改状态 crud）。
-
-### 1.2 分组
-
-entity 列即分组结果；分组唯一依据是原文命名；有状态变更事件的分组 → core 候选，仅 CRUD/配置 → managed 候选；多维度逐维推导；确认 E-ID 映射。
-- **实体准入**：(a) 承载已准入状态面 / (b) 实义单据（有自身生命周期）/ (c) 独立功能专节且 ≥1 维护动作；皆不满足 → 并入宿主实体，不单立（防功能文案放大成实体群）。
-
-### 1.3 状态推导
-
-为每个事件写出前置情形＝precondition＋先前 consequence。分合判据（Accept(S)＝以 S 为前置可执行的动作集合，含跨主体门禁命中）：
-
-| 比较 | 结果 |
-|---|---|
-| Accept(S₁)≠Accept(S₂) | 分立 |
-| Accept 相同，逐动作比后果 | 后果异→分立；全同→合并 |
-| Accept 皆 ∅ | 比终局语义：异→分立；同→复核 |
-
-- 命名：枚举行原词 > 散见原词（note 出处）> 语义命名（入 inferred，成对标注）。
-- states 顺序＝原文枚举顺序（序判③④的比较基准）；states 值域＝文档枚举表值 ∪ 台账推导值。**状态面唯一承载**：一个状态面仅建在一个实体名下；枚举维度经裁决由他实体承载 → 建维时 note 注明"并入 E-XXX.<维度>"，无并入关系且无事件 → 按孤岛处置。
-- initial＝创建事件落入的状态；每个已建模维度（≥1 转换）有 `frm=None` 创建转换；零转换声明＝枚举备份/孤岛，不要求创建转换（框架降级警告）。
-- **图完整性（无出边闭合）**：states 值无出边 → 三选一——回 §2 补事件重跑 / 入 terminal / 孤岛标注，非终态同样适用；文档具名终态但推导有出边 → 以推导为准＋note 说明。非 initial 且无入边 → 同样先回查：阶段叙述/职责/功能章节的状态变化语句即事件（补事件重跑），穷尽无语句才可孤岛标注——孤岛是穷尽回查的终局，不是免查通道；转换 frm 不得跳过其间已枚举状态（跳相＝中间状态的出生事件漏登记）。
-- 孤岛（枚举但无事件覆盖）：入 states 原样保留（框架降级警告）；note 必记三要素——回查章节＋命中语句＋不立依据，缺痕迹＝未回查（契约 J6）。
-- 事件仅变更属性 → 不立状态，入 operations 或同状态自环。
-
-### 1.4 实体
-
-- 分类（交集归 core）：core＝状态枚举/多步骤多角色/状态自主/审批链/独立载体/可独立循环；managed＝管理员 CRUD/配置字典/状态简单。
-- tags：`approvable`＝存在审批类转换；`multi-state`＝≥2 状态维度；`expirable`＝存在失效/过期转换或 BR；`collaborative`＝多角色操作同一状态维度（转换层多执行者写 role 列表）；`configurable`＝存在 is_config 属性。
-- operations：op 名称同一实体内唯一；通知语义由 BR 承载；category ①file②session③ui④config＞crud＞query；`expected_results` ≥1 逐字取原文可观察结果，未述补＋inferred；note.role 必填；op note 只写 role 与操作语境注释。
-
-### 1.5 结构关系 → `m.add_structural()`
-
-`cardinality ∈ {"1:1", "1:N", "M:N"}`（父→子视角）；M:N 无方向动词按叙述顺序定 frm/to。四元判定（首条命中 a→b→c→d，成套取自同一行）：
-
-| 判定 | relation_type | ownership_dimension |
-|---|---|---|
-| (a) A 为 B 提供配置/模板/分类，B 独立创建 | reference | configuration_source |
-| (b) B 无独立创建，A 创建时 B 自动入 initial，每条 A 必有 B | composition | business_ownership |
-| (c) B 有独立创建流程，B 是 core 流程实体（type=core 且有 dependent），A 为其业务归属容器 | composition | business_ownership |
-| (d) B 有独立创建流程/前置条件/可能永不创建，且不满足 (c) | reference | configuration_source |
-
-(c) 先于 (d)；A 仅为发起人/持有人/操作对象 → 降 (d)；B 核心产出属第三方 C → 改 C→B；判 (b) 且 1:1 → 复核"每条 A 必有 B"，可能无 B → 归 (d)。dependent 三步：①文档直写 B 的下级实体 → 有；②未写 → 按 (d)＋`confidence=medium`；③后续揭示 → 升级 (c)，confidence 保持 medium（判定结果落 note）。`management_dimension` 必须复核并写 comment。
-
-判 (b) 实体的创建行编码义务（伴随创建 state_ref 前置 / 同动作共创建）→ §3.1 创建转换五查①。
-
-## Step 2 分支
-
-三型（型别序号写入 evidence）：① 配置型（is_config 属性：创建时定、互斥、影响后续）/ ② 运行时选择型（"根据…选择/分为…情况"）/ ③ 隐式分支（表格/权重表列维度、多 BR 共同体现的取值维度）。
-
-准入判据＝可锚定转换：影响状态机路径或转换结果的取值维度才是分支维度，纯查询/筛选仅作实体属性。分支 values＝文档命名的条件/情形；状态落点值不作分支值（落点差异经转换分立承载）；角色差异由转换 role 字段承载。注册前逐 value 自查台账锚点：value 路径在台账无事件 → 维度降为实体属性，或按 document_scope 补最小创建链。
-
-target_transition＝语义描述，以目标转换 action 词为锚（「〈动作〉转换」，如「文件归档转换」）；同动作多转换时括注 frm→to 或分支值消歧。指向规则：路径分歧各 value 指向该分支路径**首条（创建）转换**，结果差异各 value 指向共用转换；只锚首条，后续转换归属由转换层 `branch_values` 承载（§3.1 归属铁律），不在 branches 重复。框架自动匹配精确 tid，模型免回填。
-
-## Step 3 转换与因果
-
-### 3.1 转换 → `m.add_trans()`
-
-转换＝已登记状态空间上的边，台账每条事件在其 (entity, dimension) 上落一条转换。构造前提：entity 已登记；dimension ∈ 该实体维度；frm/to ∈ 该维度 states；frm=None 仅限创建转换（to＝initial）。必填：`tid, action, role, preconditions, expected_results, traits, direction, priority, source_ref`。`note.comment` 引用事件 id。
-
-**单据身份（载体词 ≠ 实义单据；所有转换适用）**：动作名是系统功能词，常为载体类别词——「通知」「申请」「回执」类词只标识单据类别，不标识具体单据；同一动作可被互斥分支在不同起点复用，各分支实义单据可能不同。凡 (a) 建立或承载分支实义单据、(b) 跨分支共用动作且起点不同（同 action 不同 frm）的转换，须 note 声明 `doc_identity`＝本分支实义单据，expected_results 用限定名「〈实义单据〉〈载体词〉〈动作〉」（契约 J12）。动作名沿用系统功能词不改名——同 action 不同 frm 即建模平行，不改名也是重名扫描（J12）的识别前提；分支归属由 branch_values 承载。与逐字铁律不冲突：action 逐字，expected_results 可带实义单据限定。例：载体词「预通知」，两分支实义分别为计划邀请函、作业指导书 → 后者写「作业指导书预通知发送」，勿笼统写「预通知发送」。
-
-`traits`：`audit`＝留痕要求；`rollback`＝回退/撤销；`branch`＝分支转换（路径分歧/结果差异均标）；`time_sensitive`＝超时/时限触发；`data_constraint`＝执行前置数据校验。
-
-侧挂状态＝文档以挂起/暂停/停用/恢复语义命名的状态，或本维度已被某条 lateral 转换指向的状态。
-
-direction（首条命中）：
-⓪ frm=None → forward，不再判。
-① "回退/返回/驳回/退回"→ backward；"暂停/挂起/停用"→ lateral；"重启/恢复/启用"→ resume；自环（frm==to）跳过本级直接按⑤判——自环无状态迁移，方向词描述动作内容。
-② to 为侧挂 → lateral；frm 为侧挂 → resume（to 侧先判，均为侧挂回①）；无锚点且确需侧挂 → lateral＋inferred 注依据。
-③ frm 先于 to → forward；④ 后于 → backward。
-⑤ 仅自环 → forward＋inferred。
-③④与业务语义冲突（循环状态机）→ 语义优先，comment 记"序判{③|④}，语义{取值}（理由）"。
-
-priority：P0＝主流程必经；P1＝分支/回退/驳回等业务必需非主路径；P2＝辅助/低频/易用性；无法判定 → P1＋inferred。
-
-**分支落盘**（同一动作因分支值立出不同转换）：
-- 路径分歧（中间态或落点不同）→ 分立多条：各携对应分支值 precondition（ptype=constraint）、声明 `branch_values=[本条仅在的分支值]`、role 取该分支执行者、标签同根后缀（t02/t02b）、traits 含 `branch`、note.branch_dimension 填维度名。
-- 结果差异（路径与落点均同、仅结果措辞异）→ 共用一条：expected_results 逐值用"若{维度}={值}，则…"，traits 含 `branch`，不声明 branch_values。
-- **归属铁律**：branch_values＝转换的生命周期身份（声明后 P2 不再为其 all-values 展开，相位在归属分支 lifecycle 链内取值）。自查：(frm,to) 路径仅在单一分支值的流程表/叙述出现 → 必须声明；两分支皆有该动作与路径 → 共享不声明。**平行流程型**（同一维度在多个章节/模式各有完整生命周期，且两条创建转换落点次序互逆）：除两条创建转换互为分立外，各分支全部后续推进转换均须声明 branch_values（契约 J13：漏声明 → 他分支子图被污染成环，相位链退化为枚举序）。例：甲分支先受理报名后方案设计，乙分支先方案设计后受理报名，两创建转换互为分立。
-
-**创建转换五查**（frm=None 落盘前逐项过；①②⑤含完整判据，③④为通用条款在本行的触发提醒）：
-
-① **伴随创建前置**：判 (b)（§1.5 四元）实体的创建转换一律携指向父实体已存在态的 `state_ref` 前置——编码约定（契约 J9），非业务要求，可身兼门禁与伴随证据；锚点指向父实体实际持有该状态的 (实体, 维度)，勿凭语义相近的旁系实体臆指，锚错 → 门禁降级为软约束、(b) 判定回退误判 (d)。父实体所需状态由本动作同批才建立 → 不携该前置（携之即时序倒置），改由同动作拆行共创建承载，note 自报「同动作共创建」。例：受理报名同动作使项目状态出生「报名中」并创建报名记录 → 报名记录创建行不携父状态门禁。
-② **多面出生值**：创建转换的 to 只覆盖本维度 initial；同一动作同时建立同实体其他维度的出生值 → 本条 expected_results 逐面声明「{维度名}初始为{值}」——面名照维度注册名不加限定词（结构化判据输入，契约 J10）；只落承载出生动作的创建转换一处，漏声明 → 下游消费转换在本分支无生产者可挂。例：受理报名同动作点亮「预通知状态」→ 追加一行「预通知状态初始为未发送」。
-③ **单据身份**：本行建立/承载分支实义单据，或本 action 跨分支不同起点 → 按上文单据身份条款声明 doc_identity＋限定名。
-④ **分支归属**：按本节归属铁律自查 branch_values；平行流程型的后续推进转换一律声明。
-⑤ **首现动作**：action＝该状态面在流程表的首现动作；状态面首现早于本实体创建动作 → 该状态面归首现动作的承载主体，不挂本实体，框架报首现错挂。
-
-五查过毕、本实体转换全部落盘 → §3.3 登记 op-转换关联，再进 Step 4。
-
-### 3.2 preconditions → `precond(text, ptype, ref, note)`
-
-先 state_ref 匹配；跨主体门禁（E-ID.状态值）落 state_ref 全锚点；含否定词同判；状态值无法消歧才降级 constraint，note 写降级理由；跨实体同名状态按 source_ref 位置就近归属。
-- 同动作聚合/记录成对 → §2 铁律＋契约 J8：聚合级行须携与记录行一致的跨主体 state_ref 门禁。
-
-| 条件 | ptype | ref | note |
-|---|---|---|---|
-| 状态值可匹配到 (实体, 维度)，含跨主体门禁 | `state_ref` | `state_ref(entity,dimension,state)` | 缺省 |
-| 状态值无法消歧 | `constraint` | null | `{"comment": "降级理由…"}` |
-| 分支维度取值条件 | `constraint` | null | `{"comment": "分支值条件"}` |
-| 独立业务事件已完成（一次性完成信号；持续状态门禁走 state_ref） | `event_ref` | null | 缺省 |
-| 含"不可/不得/禁止/累计/按X计算" | `constraint` | null | 缺省 |
-
-### 3.3 op-转换关联登记（落盘步骤，非口头自检）
-
-- 转换全部落盘后、Step 4 之前，逐实体对照本实体 ops 与 add_trans 声明，凡有状态迁移语义的操作逐一落盘 `m.link_op_transition(entity=…, op=…, transitions=[…])`——依据＝action 语义＋frm→to 方向；跨实体转换在 note 点名目标实体；确无任何状态迁移对应的操作才豁免该条。全文零调用＝漏登（契约 J5；唯一豁免＝原文无任何操作描述），漏登 → 该操作的用例失去调度路径。
-- **回写**：遗漏动词/权限按回写协议追加。
-
-### 3.4 因果 → `m.add_causal()` 与鉴别
-
-frm/to＝实体 ID，描述 X 的变化直接致 Y 的变化；两实体间的顺序门禁由 precondition/XC 表达。每案依序过 Q1→Q2→Q3，命中即止：
-- Q1：X 变直接致 Y 变？Y 需额外操作 → 约束，标 `[待写入: Step4 XC]`。
-- Q2：门禁已由 Y 侧 precondition 或既有 XC 表达？已表达 → 止于 Q2，不写因果、不标记。
-- Q3：上级作下级门禁 → 约束（标记 `[待写入]`）；下级全完成上级自动推进 → 因果。
-
-来源表：`desc`（显式句式 B 完成后 A 变）/ `expected_results`（含 E2 影响）/ `action`（preconditions 含 E1 的 state_ref）/ `bidi_coupling`（双向耦合：X↔Y 状态变化互为因果）。`evidence_transitions`：desc/business_rule 可空（comment 注明位置），其余必填局部标签。confidence：显式 high，推导 medium，修补≤medium。写入前扫描已有 add_causal，同 (frm,to) 去重仅升级：desc/trigger 以 `;` 合并、evidence_transitions 并集、rollback 取或（契约 J11）；add_causal 无 causal_pairs 参数。
-
-## Step 4 约束
-
-回访：①检索 `[待写入` 逐条兑现为 XC；②③由框架核（契约 J2/J7：无残留标记、prohibit_keywords 逐条有 source_ref、source_ref 在 scope 内）。
-
-invalid → `m.add_invalid()`：仅明文禁止的状态转换（"不允许/不可以从X到Y"）。
-
-XC → `m.add_xc()`：`xc_source ∈ {镜像, 联动, 4.5判, 分支差异}`（4.5判＝3.4 因果鉴别 Q1/Q3 判为约束的跨实体门禁）；source_transition 一律填生产者转换（达 source_state 的转换）；镜像 XC 可省略（框架补）。target_transition：镜像/联动必填（联动 target_condition＝该转换的 to 新值），4.5判可空（desc 含 BR 标签），分支差异可缺省。
-
-BR → `m.add_br()`：仅规范性约束句生成（纯描述性叙述不生成）；一句一 BR。三字段各自判定：
-- **category**＝管什么：`validation`（默认）/`computation`/`authorization`/`timing`/`notification`/`usability`/`display`；纯限制性规则（不属任何业务域）→ `restrictive`。
-- **restrictive**＝强制约束：desc 含强制措辞（必须/不得/仅当/禁止/不能/不可/不超过，及"X日内/X次以内"类量化）→ True，note 注命中原词；支持性/功能性规则缺省 False。enforcement 免传（框架从 restrictive 派生）。
-- authorization → 角色放 note.role（name 列表）。多实体 BR 必填 constrained_entity（增删改→操作对象实体；对称规则→任一＋"代表实体"；单实体不填）。Step 2 注册的分支维度若在本步产 BR → 该 BR 的 branch_dimensions 含此维度（desc 含维度名或分支值作钩子）。系统行为 BR 的 entities_involved＝作用目标业务实体。
-
-## 5 修复
-
-- 回喂格式：`[{"check": "<校验码>", "labels": ["t07"], "expected": "…"}]`。
-- 最小修复：改回喂点名项及其连带依赖（台账简写、state_ref 端点、分支/引用注册、note 锚点），无关段落不碰；修补 confidence≤medium；根源漏事件 → 先补 `add_event` 再补转换（回喂触发的补事件是合法回修）。
-- CLI：critical 中断时回喂 JSON 默认控制台打印（不落盘，`--feedback <路径>` 可选落盘），由 `build_feedback` 确定性生成（check＝码，labels＝消息抽取的被修条目，expected＝修法指引）；将打印 JSON 投给 LLM 触发再生成，勿手工改数据文件。
-- 分支回填偏差（target_transition 语义描述无唯一候选）：正常完成路径若 `meta.branch_tt_deviations` 非空 → 控制台打印 §5 格式偏差回喂（check=BRANCH_TT_DEVIATION，expected＝"按 action 词锚重写描述"），计入 C31 warning（`--strict` 门禁）；属优雅降级（P2 走 all-values 兜底），warn 级不断中断。
-- 校验码一览（回喂 check 的语义，修复时按此对号）：C2 同名动作跨互斥分支重名｜C03 state_ref 端点非法/降级｜C17 创建前置豁免识别｜C31 分支回填偏差｜C32 首现错挂｜S0/S1 相位归属与出生点缺失｜Type5 导航页面｜restatement 相位重述。
-
-## 6 API
-
-```python
-m = DomainModel(source, document_scope)  # document_scope＝章节号清单
+m = DomainModel(source, document_scope)
 m.add_event(eid, entity, dimension, action, actor, precondition, consequence, source_ref)
-m.set_prohibition_config(config)           # 限调一次
-m.add_action_verbs(verbs); m.add_prohibit_keywords(keywords)
-m.add_role(id, name, readonly=False)       # name＝原文角色名逐字复制
-m.add_permission(role, operations)         # role 用 name；operations 填具体操作名
+m.set_prohibition_config(config)  # 限一次；m.add_action_verbs(verbs); m.add_prohibit_keywords(keywords)
+m.add_role(id, name, readonly=False); m.add_permission(role, operations)
 m.add_entity(id, name, desc, type="core", tags, attributes, state_dimensions, operations)
-# state_dimensions 元素（键名精确 dimension_name）：
-#   {"dimension_name": "订单状态", "states": ["待支付", "已支付"],
-#    "initial": "待支付", "terminal": ["已完成"],
-#    "inferred": ["已发货"], "note": {"comment": "依据…"}}
+# 维度元素：{"dimension_name": …, "states": [...], "initial": …, "terminal": [...], "inferred": [...], "note": {...}}
 m.add_structural(frm, to, relation_type, cardinality, ownership_dimension, desc, confidence="high", note=None)
 m.add_branch_dimension(dimension, entity, values, impact_scope, evidence, branches)
 m.add_trans(tid, entity, dimension, frm, to, action, role, preconditions, expected_results, traits, direction, priority, source_ref, note=None, branch_values=None)
-# branch_values＝分支归属：仅在哪些分支值下存在；空/缺省＝共享。见 §3.1 归属铁律。
-m.add_causal(frm, to, desc, trigger, trigger_source, evidence_transitions=None, rollback_propagation=False, confidence="high", note=None)  # frm/to＝实体 ID
+m.add_causal(frm, to, desc, trigger, trigger_source, evidence_transitions=None, rollback_propagation=False, confidence="high", note=None)
 m.add_invalid(iid, entity, frm, to, reason, source_ref)
-m.add_xc(xid, source_entity, source_transition, source_state, target_entity, target_dimension, target_condition, desc, source_ref, target_transition=None, xc_source)
+m.add_xc(xid, source_entity, source_transition, source_state, target_entity, target_dimension, target_condition, desc, source_ref, target_transition=None, xc_source=None)
+# 注：当前框架 add_xc 无 note 形参（输入契约：XC 无 note 字段）；兜底语义的三字段写入 desc
 m.add_br(bid, category, desc, entities_involved, source_ref, restrictive=False, note=None, constrained_entity=None, branch_dimensions=None)
-# category 八值/enforcement 免传见 Step 4
 m.link_op_transition(entity, op, transitions, note=None)
-# op→转换关联；3.3 时点追加；transitions＝tid 列表；跨实体 note 点名目标实体
-
 N(inferred=False, comment="", conflict="", branch_dimension="", role=None)
 attr(name, desc, is_config=False)
-op(name, category, expected_results, source_ref, note=None,
-   linked_transitions=None, stage_hint=None, form_fields=None, page=None)
-# linked_transitions=[tid…]＝link_op_transition 的内联等价（与 3.3 显式登记二选一，同一 op 不得两处重复；缺省时必须走 3.3，两处全缺＝漏登）
-# stage_hint＝无状态前置操作（file/数据类，相位被钉死在对象创建态）的阶段挂载提示，二选一：
-#   {"anchor_state":{"entity","dimension","state"}}＝锚定该状态相位并追加其 restatement Given（须指向已建模状态）
-#   {"min_phase":N}＝相位下限；语义＝max(当前相位, 提示相位)，只上提不前移
-# form_fields=[字段名…]＝表单字段清单覆盖（实体 attributes）；page=页面名＝Type5 导航页面覆盖
-precond(text, ptype, ref=None, note=None)
-state_ref(entity, dimension, state)
+op(name, category, expected_results, source_ref, note=None, linked_transitions=None, stage_hint=None, form_fields=None, page=None)
+# linked_transitions 与 link_op_transition 二选一，同一 op 不得两处重复
+# stage_hint 二选一：{"anchor_state": {"entity","dimension","state"}} 或 {"min_phase": N}
+# crud 无同动作转换且不属属性操作时必填（义务见 §5 operations 粒度；缺落点=J23 评审队列）
+precond(text, ptype, ref=None, note=None); state_ref(entity, dimension, state)
 ```
 
-## 8 示例
+precond ptype（先 state_ref 匹配，无法消歧才降级；跨实体同名状态按 source_ref 位置就近归属）：
 
-示例取自一已交付项目，示范编码模式而非绑定词汇；迁移到其他项目时替换实体/维度/状态词，模式不变。
+| 条件 | ptype | ref | note |
+|---|---|---|---|
+| 状态值可匹配到 (实体, 维度)，含跨主体与同实体跨维度门禁 | state_ref | state_ref(entity,dimension,state) | 缺省 |
+| 状态值无法消歧 | constraint | null | {"comment": "降级理由…"} |
+| 分支维度取值条件 | constraint | null | {"comment": "分支值条件"} |
+| 一次性完成信号（持续状态门禁走 state_ref） | event_ref | null | 缺省 |
+| 含"不可/不得/禁止/累计/按X计算" | constraint | null | 缺省 |
+
+**5.2 枚举分层**：**枚举值以框架 `schema.py` 为准，本节各表仅提供语义分类。** 框架未支持的类别按下列降级并留痕：BR category → `restrictive`（note 首句写「语义类别 X，框架枚举未支持，降级 restrictive」）；xc_source → 语义最近编码值（兜底语义的 semantic_label/nearest/diff 三字段写入 desc）。性能类规则禁止降级为 timing（见 §7 反例 2）。
+- 封闭枚举 = 既有编码值 + 兜底值 `其他`；选 `其他` 时 note 必填 `{"semantic_label": "真实语义", "nearest": "最接近编码值", "diff": "差异"}`（框架支持「其他」时适用；不支持时按上款降级）。
+- xc_source 语义分类：镜像 | 联动 | 4.5判 | 分支差异 | 其他（级联失效、互斥约束、一致性同步等）
+- BR category 语义分类：validation | computation | authorization | timing | notification | usability | display | performance | security | reliability | restrictive | 其他
+- relation_type：reference | composition | 其他；ownership_dimension：business_ownership | configuration_source | 其他
+- traits：audit | rollback | branch | time_sensitive | data_constraint（封闭，无兜底）
+
+**5.3 restrictive 判据**（语义优先，例词仅提示）：判据 = 对行为设置强制性边界，违反则操作不成立、被拒绝或产生违规后果。例词：必须/不得/仅当/禁止/不能/不可/不超过/应/须/需/应当/严禁/务必/至少/仅限/唯一/"X日内"类量化。反例：可/建议/支持/允许/默认。举证义务：判 True → note 注命中原词；判 False 但句子含强制色彩 → note 注"支持性规则"理由。输入校验类规则按判据判，不因含"不能"自动为 True。
+
+**5.4 判定自报**（分宽严两档；本节给默认形态，字面以校验器回喂消息为唯一契约，回喂提示的变体形态优先于本节默认值）：
+- **宽匹配档**（comment 含任一圈号 ⓪–⑤ 或「序判」即通过）：普通 direction 自报，写 `序判③` 或 `序判⓪（frm=None）`。
+- **严匹配档**（完整形态「序判X，语义Y（理由）」，缺任一成分即判未自报）：仅语义改判时——direction 与枚举序推导不一致，须写 `序判④，语义forward（先受理报名后方案设计）` 这类完整句。
+- 结构判定：`判定(a)：` 至 `判定(d)：`，小写字母加半角冒号；禁止「判定A：」「判定C：」等大写无冒号形态。
+- restrictive：`restrictive命中'原词'`；无例词时写 `restrictive命中'='（定义式等号为强制口径）` 并附判据说明。
+- 分支 evidence：`①配置型`、`②运行时选择型`、`③隐式分支`。
+- op category：命中①–④注序号。
+
+**5.5 登记册格式**（类型四值）：
+`# [Dn] 类型：{信号冲突|规则缺位|语义优先|豁免} | 情形：<原文信号或规则情形> | 裁决：<结果；多候选写"并列保留 A/B"；范围外写"out_of_scope：…"> | 引用：<R条目号；缺位写"缺位：类推自R<n>">`
+**机读通道已核实**：校验器逐行扫描源码注释 `# [Dn]…`（parse_register），豁免识别 = 条目正文含 **API 名或步骤名的子串**（_exempted）；「裁决登记册」段位须存在、每条须有非空「引用」（可指步骤如「§4 序 11 零调用处置」，内容不校验）。豁免条目须四要素同现：`类型：豁免`、API 名逐字（如 add_invalid）、步骤序号、`零调用豁免`。豁免只对 warn 级缺调用有效（add_permission / add_structural / add_branch_dimension / precond / add_br / add_invalid / add_causal）；error 级缺调用（add_event / add_trans / add_role / add_entity / link_op_transition）无豁免通道，§4 零调用处置均以「确无内容」为前提。裁决改判在原条下追加「修订：…」。
+
+**5.6 document_scope 语法**：`§<起>–§<止>` 范围或 `§a；§b` 清单；排除章节列清单加理由；补读行段附注；平行流程差异注于 scope。产物 source_ref 须落在声明章节内（复合引用按 §1.5 书写序）。
+
+**5.7 note 字段规范**：comment / ambiguity / inferred / branch_dimension / doc_identity / external / role，键名固定，不自造。
+**字符集**：产物字符串（desc、expected_results、note、source_ref 等）禁用弯引号（“”‘’）与箭头（→ ← ↔）。引用用直角引号「」；转换方向写作 `frm=…、to=…`。原文中的弯引号按此规则转写，属机制契约优先于字符原样转录。
+
+## §6 协作与降级
+
+**6.1 框架回喂**：校验不通过收到 `[{"check", "labels", "expected"}]`，按 expected 最小修复——只改点名项及其连带依赖（台账简写、state_ref 端点、分支/引用注册、note 锚点），修补 confidence ≤ medium；根源漏事件先补 add_event 再补转换；裁决改判在登记册原条下追加「修订：…」。J 码 = 机制契约（消息自带修法）；C 码：C03 state_ref 端点降级 | C08 组合降级 | C12 crud 关联回填 | C31 分支回填偏差（按 action 词锚重写 target_transition）| C32 首现错挂。
+**框架覆盖声明**：R 条目与框架校验冲突时，以回喂 expected 为准执行，并在登记册记 `类型：信号冲突`，写明冲突双方与取舍理由；不得以中断或沉默规避，也不得为消 warning 补造数据。当前已知冲突：R7② 唯一承载与 J10、§1.5 稳定 ID 优先与 J7 首-token 解析；R12 共有转换的机读形态见 R12 归属铁律（唯一出处）。曾列「R7① 拆行门禁与 J9」已核实消除：J9 实现自带同动作共创建豁免（note 自报 / 同动作已在父实体 / 携父 state_ref 三出路），与 R7① 现行文本对齐。框架侧修复对应检查后，应从本声明移除该条目。
+
+**6.2 无校验器降级**：无回喂通道时执行 §4 交付前自查全项；能运行 Python 则必须实际执行 `build()` 作为第一道机械校验。
+
+**6.3 分片协议**（§1.3 触发）：片0 骨架（实体、维度、states 词表、角色、分支）→ 各片按实体填转换与约束 → 合并片补跨片 XC/因果并汇总登记册。编号跨片延续；同 ID 实体维度取并集；各片引用前片 ID 合法。
+
+**6.4 截断续读**：输入被截断 → 必须补读至文末再执行 §1.1；补读行段记入 document_scope 附注。断点锚点：`断点位置: 序 {N} | 已完成: {…} | 下一个待处理: {…}`。
+
+## §7 示例（模式化，每例标注：模式｜可变｜不变）
 
 ```python
-# 台账（创建事件；precondition 无内容填字符串"初始"）：
-m.add_event(eid="e01", entity="E-XM", dimension="项目状态", action="设计方案编制",
-            actor="策划人员", precondition="初始", consequence="待开始",
-            source_ref="19.1方案设计阶段")
-
-# 台账（跨主体门禁形态）：
-# add_event("e49","E-PJ","评价状态","评价人员评价","评价人员","待评价；E-BMJL.结果已提交","评价中","20.7.1.2")
+# 模式：跨主体门禁 + 聚合级铁律｜可变：实体/维度/状态词｜不变：父侧转换携子侧前置 state_ref，一条件一 precond
 m.add_trans(
-    tid="t22", entity="E-PJ", dimension="评价状态",
-    frm="待评价", to="评价中", action="评价人员评价", role="评价人员",
-    preconditions=[
-        precond(text="评价处于待评价状态", ptype="state_ref",
-                ref=state_ref("E-PJ", "评价状态", "待评价")),
-        precond(text="报名记录处于结果已提交状态", ptype="state_ref",
-                ref=state_ref("E-BMJL", "报名记录状态", "结果已提交")),
-        precond(text="评价组长已完善测试项目及评价细则", ptype="event_ref"),
-    ],
-    expected_results=["评价状态变为评价中"],
+    tid="t31", entity="E-XM", dimension="通知状态",
+    frm="未发送", to="已发送", action="能力验证预通知", role="项目管理员",
+    preconditions=[precond(text="通知处于未发送状态", ptype="state_ref",
+                           ref=state_ref("E-XM", "通知状态", "未发送")),
+                   precond(text="报名记录处于报名成功状态", ptype="state_ref",
+                           ref=state_ref("E-BMJL", "报名记录状态", "报名成功"))],
+    expected_results=["通知状态变为已发送"],
     traits=[], direction="forward", priority="P0",
-    source_ref="20.7.1.2协同评价",
-    note={"comment": "源自 e49；③；跨主体门禁落 state_ref"},
-)
+    source_ref="19.1能力验证提供者流程",
+    note={"comment": "源自 e06；序判③；同动作同批改变 E-BMJL 状态（R6），父侧按 §2.4 携子侧门禁"})
 
-# 台账：add_event("e03","E-TASK","任务状态","审批通过","一级审批员","待审批","审批通过","4.2审批流程")
+# 模式：R7② 多面出生值唯一承载｜不变：仅首条创建转换写多面，其余拆行注指向；composition 子实体创建行携父门禁（J9）
 m.add_trans(
-    tid="t03", entity="E-TASK", dimension="任务状态",
-    frm="待审批", to="审批通过", action="审批通过", role="一级审批员",
-    preconditions=[precond(text="任务处于待审批状态", ptype="state_ref",
-                           ref=state_ref("E-TASK", "任务状态", "待审批")),
-                   precond(text="任务级别=B级", ptype="constraint",
-                           note={"comment": "分支值条件"})],
-    expected_results=["B级任务审批通过，状态变为审批通过"],
+    tid="t28", entity="E-BMJL", dimension="报名记录状态",
+    frm=None, to="报名待审核", action="报名", role="能力验证参加者",
+    preconditions=[precond(text="项目处于报名中状态", ptype="state_ref",
+                           ref=state_ref("E-XM", "项目状态", "报名中"))],
+    expected_results=["报名记录状态变为报名待审核",
+                      "费用状态初始为待缴费", "发票状态初始为待开票"],
+    traits=[], direction="forward", priority="P0",
+    source_ref="19.1能力验证提供者流程",
+    note={"comment": "源自 e28；序判⓪（frm=None）；首条创建转换承载多面出生值（R7②）；父门禁按 J9 携带；与 t40/t43 同动作拆行"})
+# t40（费用状态创建）expected_results 写「费用状态初始为待缴费」，并按 J10 回填同动作其余出生值，note 注「多面出生见 t28」
+
+# 模式：R7⑥ initial 创建转换｜不变：frm=None、to=initial；平行分支各携 branch_values
+m.add_trans(
+    tid="t52", entity="E-XM", dimension="通知状态",
+    frm=None, to="未发送", action="能力验证计划发布", role="项目管理员",
+    preconditions=[], expected_results=["通知状态初始为未发送"],
     traits=["branch"], direction="forward", priority="P0",
-    source_ref="4.2审批流程",
-    note={"branch_dimension": "任务级别", "comment": "源自 e03；路径分歧：B级分支，Step2 value=B级→本条"},
-)
-# t03b：待审批→待二级审批（C级，action=一级审批通过），同型续写（branch_values=["C级"]）
+    source_ref="19.1能力验证提供者流程", branch_values=["能力验证"],
+    note={"branch_dimension": "项目类型",
+          "comment": "源自 e52；序判⓪（frm=None）；initial 由文档首现分支承载（R7 平行分支双创建）"})
 
-# 平行流程型归属铁律：分支专属转换必须声明 branch_values，防他分支子图成环：
+# 模式：R12 平行流程型归属｜不变：分支专属转换声明 branch_values，共有收尾可全值声明
 m.add_trans(
-    tid="t44", entity="E-XM", dimension="项目状态",
+    tid="t04", entity="E-XM", dimension="项目状态",
     frm="报名中", to="待开始", action="设计方案编制", role="策划人员",
     preconditions=[precond(text="项目处于报名中状态", ptype="state_ref",
                            ref=state_ref("E-XM", "项目状态", "报名中"))],
     expected_results=["项目状态变为待开始"],
     traits=["branch"], direction="forward", priority="P0",
-    source_ref="19.3项目状态分析",
-    branch_values=["测量审核"],
-    note={"branch_dimension": "项目类型", "comment": "源自e44；序判④，语义forward（测量审核先受理报名后方案设计立项）；测量审核分支（与t01设计方案编制创建分立）"},
-)
-# 两分支共有的收尾动作（如发放结果报告和证书）→ 共享，不声明 branch_values
+    source_ref="19.2测量审核提供者流程", branch_values=["测量审核"],
+    note={"branch_dimension": "项目类型",
+          "comment": "源自 e04；序判④，语义forward（先受理报名后方案设计）；登记册见 D3"})
 
-# 结果差异型（落点同，仅措辞异）：
+# 模式：R4② 结果差异型分支｜可变：维度与取值｜不变：共用一条转换，expected_results 逐值声明，不声明 branch_values
+m.add_branch_dimension(
+    dimension="评分方式", entity="E-PJ", values=["分值", "权重"],
+    impact_scope="转换结果",
+    evidence="②运行时选择型：20.7.1「支持分值和权重两种评价方式」",
+    branches={"分值": "20.7.1.2协同评价", "权重": "20.7.1.3评价确认"})
 m.add_trans(
-    tid="t05", entity="E-PROJ", dimension="项目状态",
-    frm="评审中", to="已评审", action="完成评审", role="system",
-    preconditions=[precond(text="项目处于评审中状态", ptype="state_ref",
-                           ref=state_ref("E-PROJ", "项目状态", "评审中"))],
-    expected_results=["若评审方式=常规评审，则需专家打分完成后项目状态变为已评审",
-                      "若评审方式=简易评审，则直接项目状态变为已评审"],
-    traits=["branch"], direction="forward", priority="P0",
-    source_ref="4.8.1 评审方式",
-    note={"branch_dimension": "评审方式", "comment": "结果差异型：落点唯一"},
-)
+    tid="t50", entity="E-PJ", dimension="评价状态",
+    frm="进行中", to="已关闭", action="结果确认", role="评价组长",
+    preconditions=[precond(text="评价处于进行中状态", ptype="state_ref",
+                           ref=state_ref("E-PJ", "评价状态", "进行中"))],
+    expected_results=["评价状态变为已关闭",
+                      "若评分方式=分值，则得分按分值累加",
+                      "若评分方式=权重，则得分按权重加权"],
+    traits=["audit"], direction="forward", priority="P0",
+    source_ref="20.7.1.3评价确认",
+    note={"comment": "源自 e50；序判③；结果差异型（R12），不声明 branch_values"})
 
-# op-转换关联（3.3 时点追加；op note 内不写 tid）：
-m.link_op_transition(entity="E-FY", op="缴费单退款", transitions=["t22"])
-
-# 因果（实体级）：
-m.add_causal(
-    frm="E-BMJL", to="E-JFTZ",
-    desc="报名记录创建后系统自动初始化缴费通知单为未发送；报名审核通过后系统自动发送缴费通知单",
-    trigger="报名记录创建/报名审核通过后缴费通知自动初始化与发送",
-    trigger_source="expected_results",
-    evidence_transitions=["t09", "t23", "t12", "t25"],
-    rollback_propagation=False, confidence="high",
-    note={"comment": "expected_results 明写'同时创建/变为'；门禁对照：'审核通过后方可缴费'不写因果（Y 需操作且 precondition 已表达）"},
-)
-
-# 联动 XC（生产者≠持有者；target_condition=新值）：
-m.add_xc(xid="x04", source_entity="E-XM",
-         source_transition="t02", source_state="报名中",
+# 模式：XC 兜底语义的可运行写法｜可变：实体与三字段内容｜不变：语义差异必须可追溯
+# 注：当前框架 xc_source 封闭枚举为（镜像、4.5判、联动、分支差异），无「其他」档。
+# 需要兜底时降级为语义最近的编码值，三字段写入 desc，并在登记册留痕。
+m.add_xc(xid="x07", source_entity="E-XM", source_transition="t58", source_state="停用",
          target_entity="E-BMJL", target_dimension="报名记录状态",
-         target_transition="t09", target_condition="报名待审核",
-         xc_source="联动",
-         desc="项目进入报名中后联动开启报名记录创建，新记录初始化为报名待审核",
-         source_ref="19.1实施阶段")
+         target_condition="已终止", target_transition="t30",
+         desc="标准库停用后引用该标准库的进行中项目需级联终止报名。"
+              "语义标签：级联失效传播；最接近编码值：联动；"
+              "差异：联动为创建时同步初始化目标状态，本例为变更时向下传播终止",
+         source_ref="20.4.2.5停用/启用标准库", xc_source="联动")
 
-# 系统行为 BR（restrictive=True 形态：量化强制触发，note 注命中原词；enforcement 免传）：
+# 模式：系统行为 BR｜不变：entities_involved=作用目标实体；restrictive 注命中原词
 m.add_br(
-    bid="b15", category="notification",
-    desc="系统每天上午9点扫描证书信息，距到期时间等于30天时自动发送邮件提醒用户并抄送项目管理员",
+    bid="b13", category="notification",
+    desc="系统每天上午9点对系统中的证书信息进行查询，证书距到期时间等于30天时通过邮件方式对用户进行提醒，并抄送项目管理员",
     entities_involved=["E-BMJL"], source_ref="20.5.2.3", restrictive=True,
-    note={"comment": "restrictive命中'每天上午9点'（量化强制触发）；category判通知；无状态落点，不入台账/operations"},
-)
+    note={"comment": "restrictive命中'每天上午9点'（量化强制触发）；无状态落点，不入台账"})
 
-# 角色引用一律 name；支持性 BR：restrictive 缺省、note.role 多角色写列表、Step 2 分支维度产 BR → branch_dimensions：
-m.add_permission(role="项目管理员", operations=["查询项目", "新增项目", "文件整理"])
+# 模式：stage_hint 承载按钮可见性（R5 关联禁令）｜不变：不立状态机
+op(name="文件整理", category="file",
+   expected_results=["系统开启整理任务并提示「归档任务已开启，请稍后查看」"],
+   source_ref="20.5.1.1文件整理",
+   note=N(role="项目管理员", comment="按钮仅对已结束项目显示，异步提示不立状态机"),
+   stage_hint={"anchor_state": {"entity": "E-XM", "dimension": "项目状态", "state": "已结束"}})
 ```
+
+**登记册示例**：
+
+```python
+# [D1] 类型：信号冲突 | 情形：19.3枚举表将样品状态分组于验证项目状态，19.1该列首现行动作为缴费（报名侧），19.3首现行动作为样品领用登记（样品侧） | 裁决：平行分支承载互斥，独立建 E-YP | 引用：R1
+# [D9] 类型：语义优先 | 情形：19.3 项目状态序判④ vs 先受理报名后方案设计的流程语义 | 裁决：语义 forward | 引用：R11
+# [D18] 类型：豁免 | 情形：序 11 add_invalid 零调用——全文无明文禁止的状态转换 | 裁决：零调用豁免 | 引用：§4 序 11 零调用处置
+# [D21] 类型：规则缺位 | 情形：原文出现"互斥单据"约束，xc_source 无对应值 | 裁决：类推自 R13 Q1，xc_source 取语义最近编码值并将三字段写入 desc | 引用：缺位：类推自R13
+```
+
+**反例集**（识别错误形态）：
+1. 关键词误判：desc 含"不能"但属输入校验，不得因词命中直接判业务禁令，按 §5.3 判据处理；反之"需经审核通过后方可报名"无例词命中仍应判 restrictive=True。
+2. 枚举硬塞：性能需求塞 timing 属硬塞，正确为 performance（框架未支持时降级 restrictive 而非 timing）；审计日志不可篡改属 security。
+3. 顿号双读法：对"已核查、待发样"同时立两条 frm=待核查 的转换属双 frm 平行读法（定义见 §2.0），禁止；正确路径为 §2.3 消歧后落快照链或并列描述。
+4. 回忆代替检索：孤岛判定凭印象判"原文无相关语句"属违规，必须按 §1.4 检索后下结论。
+5. 分支漏注册：把「支持分值和权重两种评价方式」仅存为 attr 属性，违反 R4②；正确为注册 impact_scope=转换结果 的分支维度，并按结果差异型在 expected_results 逐值声明。
+6. 字符违规：产物字符串使用弯引号或箭头（如 frm→to），触发 C10；正确为直角引号与 `frm=…、to=…` 写法（§5.7）。
+7. 为消告警补造数据：J1 要求豁免即补一条虚构 add_invalid/add_causal，违反无据不立；正确为按 §5.5 登记豁免条目。
