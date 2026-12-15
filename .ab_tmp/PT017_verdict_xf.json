@@ -1,0 +1,796 @@
+{
+  "verdict": "pass",
+  "skeleton_pass": true,
+  "blocker_failures": 0,
+  "warning_failures": 1,
+  "checks": [
+    {
+      "check_id": "V01",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S3",
+      "suspected_files": [
+        "nodes/s3_dependency.py",
+        "tools/graph_algo.py"
+      ],
+      "note": "依赖图健康检查通过：无悬空引用、无依赖环、依赖相位单调（所有 proc 的 phase ≥ 其依赖的 phase）"
+    },
+    {
+      "check_id": "V02",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S3",
+      "suspected_files": [
+        "nodes/s3_dependency.py",
+        "prompts/s1_prompt.py"
+      ],
+      "note": "守卫极性检查通过：无 guard_policies 被触发（所有 proc 的 givens 均未命中任何 guard 的 when_given_matches 条件），无违规项"
+    },
+    {
+      "check_id": "V03",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "动作归属检查通过：跨实体级联均使用 indirect_via，未直接操作从动实体"
+    },
+    {
+      "check_id": "V04",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P2",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/field_validation.py"
+      ],
+      "note": "case_spec readonly 字段证据 18 条不参与字段级保护(AI 生成未确认、含误标；见代码注释): ['八种角色定义', '内置日志管理员角色', '内置监督员角色', '内置系统管理员角色', '初始日志管理员账号secauditor_a', '初始系统管理员账号sysadmin_a', '初始角色管理员账号secadmin_a', '密码重置默认值', '文件名称', '文件大小', '文件级别', '流水号', '申请人', '申请时间', '申请部门', '载体信息自动带入', '载体快照', '载体持有时间默认值']"
+    },
+    {
+      "check_id": "V05",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [
+        {
+          "level": "warning",
+          "temp_id": "PROC-106",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-108",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-110",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-112",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-114",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-116",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-118",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-120",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-122",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-124",
+          "constraint": "A级任务无需审批",
+          "combo": {
+            "current": "任务级别=A级",
+            "other_dim": "审批流程=需要审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-126",
+          "constraint": "A级任务无需审批",
+          "combo": {
+            "current": "任务级别=A级",
+            "other_dim": "审批流程=需要审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-128",
+          "constraint": "A级任务无需审批",
+          "combo": {
+            "current": "任务级别=A级",
+            "other_dim": "审批流程=需要审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-130",
+          "constraint": "A级任务无需审批",
+          "combo": {
+            "current": "任务级别=A级",
+            "other_dim": "审批流程=需要审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-132",
+          "constraint": "A级任务无需审批",
+          "combo": {
+            "current": "任务级别=A级",
+            "other_dim": "审批流程=需要审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-134",
+          "constraint": "A级任务无需审批",
+          "combo": {
+            "current": "任务级别=A级",
+            "other_dim": "审批流程=需要审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-136",
+          "constraint": "A级任务无需审批",
+          "combo": {
+            "current": "任务级别=A级",
+            "other_dim": "审批流程=需要审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-138",
+          "constraint": "A级任务无需审批",
+          "combo": {
+            "current": "任务级别=A级",
+            "other_dim": "审批流程=需要审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-140",
+          "constraint": "A级任务无需审批",
+          "combo": {
+            "current": "任务级别=A级",
+            "other_dim": "审批流程=需要审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-143",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-147",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-153",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-157",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-161",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-165",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-169",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-174",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        },
+        {
+          "level": "warning",
+          "temp_id": "PROC-181",
+          "constraint": "B级任务仅一级审批",
+          "combo": {
+            "current": "任务级别=B级",
+            "other_dim": "审批节点=二级审批",
+            "note": "4.5.2/4.6.2/4.7.2/4.8.2/4.9.2/4.10.2/4.11.2/4.12.2/4.13.2",
+            "match_mode": "exact"
+          },
+          "reason": "note-type constraint hit; needs semantic review"
+        }
+      ],
+      "evidence_truncated": 0,
+      "suspected_stage": "S4",
+      "suspected_files": [
+        "nodes/s4_multi_instance.py",
+        "nodes/s0_topology.py"
+      ],
+      "note": "note-type advisory hits: 27 (warning, not blocking)"
+    },
+    {
+      "check_id": "V06",
+      "result": "pass",
+      "severity": "warning",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S1",
+      "suspected_files": [
+        "nodes/s1_generation.py"
+      ],
+      "note": "time obligations=8, missing time_control=0"
+    },
+    {
+      "check_id": "V07",
+      "result": "fail",
+      "severity": "warning",
+      "fail_count": 89,
+      "evidence": [
+        {
+          "temp_id": "PROC-002",
+          "actor": "普通用户",
+          "action": "修改导出方式",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-004",
+          "actor": "普通用户",
+          "action": "修改任务级别为A级",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-005",
+          "actor": "普通用户",
+          "action": "修改任务级别为B级",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-006",
+          "actor": "普通用户",
+          "action": "修改任务级别为C级",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-008",
+          "actor": "普通用户",
+          "action": "修改文件级别",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-020",
+          "actor": "载体管理员",
+          "action": "执行查询载体台账",
+          "reason": "actor '载体管理员' lacks permission for action (matrix has: ['上传执行结果', '下载附件', '完成登记执行', '查看任务详情', '查询待执行任务']...)"
+        },
+        {
+          "temp_id": "PROC-023",
+          "actor": "普通用户",
+          "action": "执行新增归档申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-024",
+          "actor": "普通用户",
+          "action": "执行编辑归档申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-025",
+          "actor": "普通用户",
+          "action": "执行暂存归档申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-028",
+          "actor": "普通用户",
+          "action": "执行查看归档任务详情",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-029",
+          "actor": "普通用户",
+          "action": "执行删除归档申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-032",
+          "actor": "普通用户",
+          "action": "执行新增外送申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-033",
+          "actor": "普通用户",
+          "action": "执行编辑外送申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-034",
+          "actor": "普通用户",
+          "action": "执行暂存外送申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-037",
+          "actor": "普通用户",
+          "action": "执行查看外送任务详情",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-038",
+          "actor": "普通用户",
+          "action": "执行下载外送回执单",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-039",
+          "actor": "普通用户",
+          "action": "执行删除外送申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-042",
+          "actor": "普通用户",
+          "action": "执行新增回收申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-043",
+          "actor": "普通用户",
+          "action": "执行编辑回收申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-044",
+          "actor": "普通用户",
+          "action": "执行暂存回收申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-047",
+          "actor": "普通用户",
+          "action": "执行查看回收任务详情",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-048",
+          "actor": "普通用户",
+          "action": "执行删除回收申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-051",
+          "actor": "普通用户",
+          "action": "修改载体类别",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-052",
+          "actor": "普通用户",
+          "action": "修改级别",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-053",
+          "actor": "普通用户",
+          "action": "执行新增登记申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-054",
+          "actor": "普通用户",
+          "action": "执行编辑登记申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-055",
+          "actor": "普通用户",
+          "action": "执行暂存登记申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-058",
+          "actor": "普通用户",
+          "action": "执行查看登记任务详情",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-059",
+          "actor": "普通用户",
+          "action": "执行删除登记申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-062",
+          "actor": "普通用户",
+          "action": "执行新增留存申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-063",
+          "actor": "普通用户",
+          "action": "执行编辑留存申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-064",
+          "actor": "普通用户",
+          "action": "执行暂存留存申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-067",
+          "actor": "普通用户",
+          "action": "执行查看留存任务详情",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-068",
+          "actor": "普通用户",
+          "action": "执行删除留存申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-071",
+          "actor": "普通用户",
+          "action": "执行新增移交申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-072",
+          "actor": "普通用户",
+          "action": "执行编辑移交申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-073",
+          "actor": "普通用户",
+          "action": "执行暂存移交申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-076",
+          "actor": "普通用户",
+          "action": "执行查看移交任务详情",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-077",
+          "actor": "普通用户",
+          "action": "执行删除移交申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-085",
+          "actor": "载体管理员",
+          "action": "尝试执行从\"已归档\"到\"已回收\"的操作",
+          "reason": "actor '载体管理员' lacks permission for action (matrix has: ['上传执行结果', '下载附件', '完成登记执行', '查看任务详情', '查询待执行任务']...)"
+        },
+        {
+          "temp_id": "PROC-086",
+          "actor": "载体管理员",
+          "action": "尝试执行从\"已归档\"到\"已外送\"的操作",
+          "reason": "actor '载体管理员' lacks permission for action (matrix has: ['上传执行结果', '下载附件', '完成登记执行', '查看任务详情', '查询待执行任务']...)"
+        },
+        {
+          "temp_id": "PROC-087",
+          "actor": "载体管理员",
+          "action": "尝试执行从\"已回收\"到\"已归档\"的操作",
+          "reason": "actor '载体管理员' lacks permission for action (matrix has: ['上传执行结果', '下载附件', '完成登记执行', '查看任务详情', '查询待执行任务']...)"
+        },
+        {
+          "temp_id": "PROC-088",
+          "actor": "载体管理员",
+          "action": "按规则\"载体登记成功之后，载体记入申请人台账中，持有时间默认为72小时；在到期前12小时，系统会自动向持有人发送载体到期提醒\"执行操作",
+          "reason": "actor '载体管理员' lacks permission for action (matrix has: ['上传执行结果', '下载附件', '完成登记执行', '查看任务详情', '查询待执行任务']...)"
+        },
+        {
+          "temp_id": "PROC-089",
+          "actor": "载体管理员",
+          "action": "按规则\"如果持有人到期不进行处理，系统会自动将此载体持有人用户进行功能限制，不能发起登记、导入、导出、扫描流程\"执行操作",
+          "reason": "actor '载体管理员' lacks permission for action (matrix has: ['上传执行结果', '下载附件', '完成登记执行', '查看任务详情', '查询待执行任务']...)"
+        },
+        {
+          "temp_id": "PROC-090",
+          "actor": "载体管理员",
+          "action": "按规则\"在载体里留存时间到期前12小时，系统会自动向持有人发送载体到期提醒，持有人可选择将载体进行归档、移交、回收、留存或者外送\"执行操作",
+          "reason": "actor '载体管理员' lacks permission for action (matrix has: ['上传执行结果', '下载附件', '完成登记执行', '查看任务详情', '查询待执行任务']...)"
+        },
+        {
+          "temp_id": "PROC-172",
+          "actor": "普通用户",
+          "action": "按规则\"载体类别为纸质时，纸张页数必填；数值范围1-9999\"执行操作",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-179",
+          "actor": "普通用户",
+          "action": "按规则\"留存时间只能填入1~48之间的整数；留存最长可增加48小时持有时间\"执行操作",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        },
+        {
+          "temp_id": "PROC-187",
+          "actor": "系统管理员",
+          "action": "执行被禁操作：不能删除修改根部门",
+          "reason": "actor '系统管理员' lacks permission for action (matrix has: ['删除用户', '删除部门', '新增用户', '新增部门', '新建用户']...)"
+        },
+        {
+          "temp_id": "PROC-188",
+          "actor": "系统管理员",
+          "action": "按规则\"部门名称必填项；名称唯一\"执行操作",
+          "reason": "actor '系统管理员' lacks permission for action (matrix has: ['删除用户', '删除部门', '新增用户', '新增部门', '新建用户']...)"
+        },
+        {
+          "temp_id": "PROC-190",
+          "actor": "普通用户",
+          "action": "执行新增导出申请",
+          "reason": "actor '普通用户' lacks permission for action (matrix has: ['下载回收任务', '下载外送任务', '下载导入文件', '下载导出任务', '下载归档任务']...)"
+        }
+      ],
+      "evidence_truncated": 39,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "empty_actor=0, unknown_actor=0, no_permission=89"
+    },
+    {
+      "check_id": "V08",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s2_sorting.py"
+      ],
+      "note": "spec hygiene: 导入任务.T-004: 环状机 forward 边（派生相位不递增），豁免单调检查 | 导入任务.T-008: 环状机 forward 边（派生相位不递增），豁免单调检查 | 载体登记任务.T-013: 环状机 forward 边（派生相位不递增），豁免单调检查 | 载体登记任务.T-017: 环状机 forward 边（派生相位不递增），豁免单调检查 | 载体归档任务.T-022: 环状机 forward 边（派生相位不递增），豁免单调检查 | 载体归档任务.T-026: 环状机 forward 边（派生相位不递增），豁免单调检查 | 载体移交任务.T-031: 环状机 forward 边（派生相位不递增），豁免单调检查 | 载体移交任务.T-035: 环状机 forward 边（派生相位不递增），豁免单调检查 | 载体留存任务.T-040: 环状机 forward 边（派生相位不递增），豁免单调检查 | 载体留存任务.T-044: 环状机 forward 边（派生相位不递增），豁免单调检查"
+    },
+    {
+      "check_id": "V09",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S4",
+      "suspected_files": [
+        "nodes/s4_multi_instance.py"
+      ],
+      "note": "去重检查通过：无重复 (givens,when,thens) 合并、单例实体未复制"
+    },
+    {
+      "check_id": "V10",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P2",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "TO 109/109 | EO 89/89 | BR 53/53(embedded 8, xc_causal 14) | IT 4/4 | state_misses=0"
+    },
+    {
+      "check_id": "V11",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P1",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/s0_topology.py"
+      ],
+      "note": "composition_pairs=0 | phase_map=11 dims | gate_mirror_fails=0"
+    }
+  ],
+  "metrics": {
+    "case_total": 258,
+    "dedup_ratio": 1.0,
+    "guard_violations": 0,
+    "dangling_deps": 0,
+    "invalid_combos": 0,
+    "builtin_misuse": 0,
+    "coverage_misses": 0
+  },
+  "signature": null
+}

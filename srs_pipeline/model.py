@@ -160,6 +160,15 @@ class DomainModel:
         self.invalid_transitions, self.cross_entity, self.business_rules = [], [], []
         self.branch_dimensions = []
         self.op_links = []          # op→转换结构化关联（link_op_transition 追加）
+        # 文档流程表行事实（add_flow_table 登记，每分支一张）：first-appearance
+        # 相位推导的单一事实源。P2 据此推导 fa map（状态相位=首现行秩），V08
+        # 独立复算互证；缺表时 P2 硬错误（不回退生命周期推导）。
+        self.flow_tables = []
+        # 状态别名声明（add_state_alias 登记）：解释层裁决的单一声明点。
+        # 转录层忠实照录文档原值（事件/转换/流程表照原文拆值），合并类解释
+        # （如「已发送/待确认」同格同阶段并为单一状态）以别名声明表达，由
+        # P2 入口统一归一化——替代在转录层散布改写（2026-12-15 用户裁决）。
+        self.state_aliases = []
         # 项目操作词汇(prohibition_config)由数据模块声明 —— 领域词汇的唯一
         # 真相源在 P1 数据层,而非 P2/S1 引擎硬编码。P2 读取 p1._context.
         # prohibition_config,缺省时用 P2 的通用兜底。
@@ -389,6 +398,54 @@ class DomainModel:
         self._record_api("link_op_transition")
         return self
 
+    def add_flow_table(self, branch, rows, source_ref):
+        """登记文档流程表行事实（每分支一张，branch='default'=非分支文档）。
+
+        rows=[{row:int 行号, actions:[动作名], values:{'E-XX.维度':[该行新出现
+        取值]}, note?}]。转录约定：values 只记该行新出现的取值（to 态+初态出生
+        行），from 态不重复记——fa(状态)=首次出现行在其维度取值行序列中的秩。
+        推断动作（文档同格斜杠对等，如 报名行的 撤销报名）放行 actions 并在
+        note 注明推断依据。行序必须与文档行序一致（C33 校验递增）。"""
+        validate_llm("flow_table", {"branch": branch, "rows": rows,
+                                    "source_ref": source_ref})
+        norm_rows = []
+        for r in rows:
+            nr = {"row": int(r["row"]),
+                  "actions": [esc(a) for a in (r.get("actions") or [])],
+                  "values": {esc(k): [esc(v) for v in vs]
+                             for k, vs in (r.get("values") or {}).items()}}
+            if r.get("note"):
+                nr["note"] = _esc_note(r["note"])
+            norm_rows.append(nr)
+        self._check_dup("flow_table", branch, self.flow_tables)
+        self.flow_tables.append({"branch": esc(branch),
+                                 "source_ref": esc(source_ref),
+                                 "rows": norm_rows})
+        self._record_api("add_flow_table")
+        return self
+
+    def add_state_alias(self, entity, dimension, alias, canonical,
+                        source_ref="", note=None):
+        """声明状态别名：alias 并入 canonical（解释层裁决，不动转录）。
+
+        转录层（events/transitions/flow_tables/states 清单）忠实照录文档
+        原值；别名声明表达「A 与 B 实为一个状态」的合并解释。P2 入口统一
+        归一化：states/inferred/terminal 清单、转换 frm/to、precond state_ref、
+        流程表 values 重映射 alias→canonical，同签名转换（entity/dimension/
+        from/to/action/branch_values 全等）去重。C34 校验两端均在声明状态
+        清单内。"""
+        validate_llm("state_alias", {"entity": entity, "dimension": dimension,
+                                     "alias": alias, "canonical": canonical,
+                                     "source_ref": source_ref, "note": note})
+        self._check_dup("state_alias", f"{entity}.{dimension}.{alias}",
+                        self.state_aliases)
+        self.state_aliases.append({
+            "entity": esc(entity), "dimension": esc(dimension),
+            "alias": esc(alias), "canonical": esc(canonical),
+            "source_ref": esc(source_ref), "note": _esc_note(note)})
+        self._record_api("add_state_alias")
+        return self
+
     # ---------- 扩展点 ----------
     def _record_api(self, name: str):
         self.api_calls[name] = self.api_calls.get(name, 0) + 1
@@ -522,6 +579,48 @@ class DomainModel:
             "warnings" if report.warnings else "passed"
         return output, report
 
+    def _permissions_with_op_roles(self) -> list:
+        """输出侧汇总：permissions = 显式 add_permission ∪ 各操作 note.role 归属。
+
+        add_permission 的注释即契约——权限矩阵由授权声明"与各操作的角色归属
+        汇总"构成（单一真相源在 P1 数据层）。op note.role（str 或 list）是
+        操作→角色的第一手转录；不汇总则 V07 矩阵与 form_operator_roles 的
+        L1 都缺行（PT017 复盘 2026-12-14：ot=6 真实操作 77 条 no_permission
+        的根因——builder 手工声明只覆盖查询/下载类，CRUD 类只写在 op note
+        里，frozen 时代 actor 为空被 V07 跳过，v15 actor 回填后缺口显形）。
+        同名角色合并 operations（去重保序）；显式声明在前、派生扩充随后，
+        按声明序——确定性输出。只在输出侧生效，不回写 self.permissions
+        （J7 列表形状校验与显式声明保持同一对象）。
+        """
+        merged: dict = {}
+        order: list = []
+        for p in self.permissions:
+            role = p.get("role")
+            if not role or role in merged:
+                continue
+            merged[role] = list(dict.fromkeys(p.get("operations") or []))
+            order.append(role)
+        for e in self.entities:
+            for o in e.get("operations") or []:
+                note = o.get("note") or {}
+                roles = note.get("role")
+                if isinstance(roles, str):
+                    roles = [roles]
+                if not isinstance(roles, list):
+                    continue
+                op_name = o.get("name")
+                if not op_name:
+                    continue
+                for role in roles:
+                    if not role:
+                        continue
+                    if role not in merged:
+                        merged[role] = []
+                        order.append(role)
+                    if op_name not in merged[role]:
+                        merged[role].append(op_name)
+        return [{"role": r, "operations": merged[r]} for r in order]
+
     def _build_output(self):
         self.meta["pipeline_trace"] = self._build_trace()
         # op_links → op.linked_transitions 渲染并入（输出侧合流；不反写
@@ -545,13 +644,15 @@ class DomainModel:
             entities_out.append(ee)
         return {"_meta": self.meta,
                 "_context": {"prohibition_config": self.prohibition_config,
-                            "permissions": self.permissions},
+                            "permissions": self._permissions_with_op_roles()},
                 "domain_model": {
                     "entities": entities_out, "roles": self.roles,
                     "events": self.events,
                     "structural_relations": self.structural_relations,
                     "transition_relations": self.transition_relations},
-                "state_and_flow": {"transitions": self.transitions},
+                "state_and_flow": {"transitions": self.transitions,
+                                   "flow_tables": self.flow_tables,
+                                   "state_aliases": self.state_aliases},
                 "constraints": {"invalid_transitions": self.invalid_transitions,
                                 "cross_entity": self.cross_entity,
                                 "business_rules": self.business_rules}}

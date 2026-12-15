@@ -36,7 +36,8 @@
       "source_ref": "20.5.1.5项目新增表单增加监督员",
       "role": "项目管理员",
       "linked_transitions": [
-        "T-059"
+        "T-059",
+        "T-003"
       ],
       "form_fields": [
         "监督员(下拉框，可以为空，导出项目通知书时填充到对应位置（§20.5.1.5）)",
@@ -96,9 +97,8 @@
       "entity_name": "验证项目",
       "operation_name": "受理用户测量审核报名",
       "operation_category": "crud",
-      "description": "项目状态初始为报名中",
+      "description": "预通知状态初始为未发送",
       "expected_results": [
-        "项目状态初始为报名中",
         "预通知状态初始为未发送"
       ],
       "suggested_action": "对验证项目执行受理用户测量审核报名",
@@ -106,10 +106,9 @@
       "source_ref": "19.2项目准备阶段",
       "role": "项目管理员",
       "linked_transitions": [
-        "T-003",
         "T-036"
       ],
-      "covered_by": "T-003"
+      "covered_by": "T-036"
     },
     {
       "id": "EO-CRU-005",
@@ -163,12 +162,9 @@
       "linked_transitions": [
         "T-005",
         "T-027",
-        "T-040",
         "T-041",
-        "T-042",
         "T-043"
-      ],
-      "covered_by": "T-005"
+      ]
     },
     {
       "id": "EO-CRU-008",
@@ -207,8 +203,7 @@
       "source_ref": "19.4能力验证参加者工作流程分析",
       "role": "能力验证参加者",
       "linked_transitions": [
-        "T-044",
-        "T-045"
+        "T-044"
       ],
       "covered_by": "T-044"
     },
@@ -1567,22 +1562,21 @@
       "dimension": "项目状态",
       "from": null,
       "to": "报名中",
-      "action": "受理用户测量审核报名",
+      "action": "新建项目",
       "role": "项目管理员",
       "preconditions": [],
       "expected_results": [
-        "项目状态初始为报名中",
-        "预通知状态初始为未发送"
+        "项目状态初始为报名中"
       ],
       "risk_traits": [
         "branch"
       ],
       "direction": "forward",
       "priority": "P0",
-      "source_ref": "19.2项目准备阶段",
+      "source_ref": "20.5.1.5项目新增表单；19.2项目准备阶段",
       "note": {
         "branch_dimension": "项目类型",
-        "comment": "源自 e03；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 T-001（R12平行流程型两分支创建落点不同，登记册D5；J3互斥branch_values）；R7②兼容条款：同动作多面出生逐面声明（与T-036同批，T-036互含本面声明）；本动作同批创建报名记录与缴费通知单（R6同动作拆行共创建）"
+        "comment": "源自 e03；序判⓪（frm=None）forward；2026-12-14 用户裁决（PROC-015）：项目是否报名中与是否有用户报名无关——19.2 首行项目状态=报名中为台账快照（受理报名的前提非结果），出生动作自 受理用户测量审核报名 重锚 新建项目（20.5.1.5，测量审核分支创建即报名中，报名期随创建开启）；R12平行流程型保留（测量审核 报名中(row1)变为待开始(row7) 次序仍与能力验证互逆，登记册D5；J3互斥branch_values）；预通知状态出生仍挂受理报名（T-036，同构快照问题未裁决不动）"
       },
       "coverage_priority": "critical",
       "is_repeatable": false,
@@ -2904,7 +2898,7 @@
       "source_ref": "19.2项目准备阶段",
       "note": {
         "branch_dimension": "项目类型",
-        "comment": "源自 e23；序判⓪（frm=None）forward；R7①豁免自报「同动作共创建」：父实体E-XM（项目状态/预通知状态）由本动作同批建立（R6同动作拆行共创建），携之即时序倒置；R7⑥：平行分支创建，initial 承载见 T-022；R7②兼容条款：多面出生值逐面声明（四面，与T-047/T-051/T-054互含）；R7⑤：受理报名为测量审核分支首现动作；J3互斥branch_values"
+        "comment": "源自 e23；序判⓪（frm=None）forward；R7①豁免自报「同动作共创建」：父实体E-XM预通知状态由本动作同批建立（R6同动作拆行共创建），携之即时序倒置（项目状态出生已重锚 新建项目/T-003，2026-12-14 裁决）；R7⑥：平行分支创建，initial 承载见 T-022；R7②兼容条款：多面出生值逐面声明（四面，与T-047/T-051/T-054互含）；R7⑤：受理报名为测量审核分支首现动作；J3互斥branch_values"
       },
       "coverage_priority": "critical",
       "is_repeatable": false,
@@ -3680,7 +3674,7 @@
       "source_ref": "19.1实施阶段",
       "note": {
         "branch_dimension": "项目类型",
-        "comment": "源自 e35；序判⓪（frm=None）forward；R7⑥：预通知状态initial承载行（文档首现分支）；承载锚定裁决（登记册D1修订）：19.1预通知状态列首现于能力验证计划发布行（值未发送，早于报名记录创建），C32回喂改锚E-XM项目级，出生动作=能力验证计划发布；R7②兼容条款：与T-036同批互含对方声明；J3互斥branch_values（测量审核分支出生见T-036）"
+        "comment": "源自 e35；序判⓪（frm=None）forward；R7⑥：预通知状态initial承载行（文档首现分支）；承载锚定裁决（登记册D1修订）：19.1预通知状态列首现于能力验证计划发布行（值未发送，早于报名记录创建），C32回喂改锚E-XM项目级，出生动作=能力验证计划发布；R7②兼容条款：与T-036为平行分支出生对（2026-12-14 裁决后各面自承载）；J3互斥branch_values（测量审核分支出生见T-036）"
       },
       "coverage_priority": "critical",
       "is_repeatable": false,
@@ -3716,8 +3710,7 @@
       "role": "项目管理员",
       "preconditions": [],
       "expected_results": [
-        "预通知状态初始为未发送",
-        "项目状态初始为报名中"
+        "预通知状态初始为未发送"
       ],
       "risk_traits": [
         "branch"
@@ -3727,7 +3720,7 @@
       "source_ref": "19.2项目准备阶段",
       "note": {
         "branch_dimension": "项目类型",
-        "comment": "源自 e36；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 T-035；R7①豁免自报「同动作共创建」：项目状态由本动作同批建立（T-003，携之即时序倒置）；R7②兼容条款：同动作多面出生逐面声明（与T-003互含）；J3互斥branch_values"
+        "comment": "源自 e36；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 T-035；2026-12-14 裁决：项目状态面出生已重锚 新建项目（T-003），本转换只承载预通知状态面（与T-003互含解除）；J3互斥branch_values"
       },
       "coverage_priority": "critical",
       "is_repeatable": false,
@@ -3936,95 +3929,6 @@
       }
     },
     {
-      "id": "T-040",
-      "entity": "E-XM",
-      "dimension": "预通知状态",
-      "from": "未发送",
-      "to": "已发送",
-      "action": "能力验证预通知",
-      "role": "项目管理员",
-      "preconditions": [
-        {
-          "text": "预通知处于未发送状态",
-          "type": "state_ref",
-          "ref": {
-            "entity": "E-XM",
-            "dimension": "预通知状态",
-            "state": "未发送"
-          }
-        },
-        {
-          "text": "项目样品处于待核查状态",
-          "type": "state_ref",
-          "ref": {
-            "entity": "E-XM",
-            "dimension": "样品状态",
-            "state": "待核查"
-          }
-        },
-        {
-          "text": "报名记录处于报名成功状态",
-          "type": "state_ref",
-          "ref": {
-            "entity": "E-BMJL",
-            "dimension": "报名记录状态",
-            "state": "报名成功"
-          }
-        }
-      ],
-      "expected_results": [
-        "能力验证预通知发送，预通知状态变为已发送"
-      ],
-      "risk_traits": [
-        "branch"
-      ],
-      "direction": "forward",
-      "priority": "P0",
-      "source_ref": "19.1实施阶段",
-      "note": {
-        "branch_dimension": "项目类型",
-        "doc_identity": "能力验证分支预通知（直发单，无审核环节）",
-        "comment": "源自 e40；序判③；'已发送/待确认'斜杠或语义逐值拆行（e40/e41，R8）；能力验证无审核环节直发变为frm=未发送；R12；branch_values=[能力验证]；§2.4聚合级铁律（J8回喂）：聚合行补子侧门禁E-BMJL.报名成功（记录行T-027前置）"
-      },
-      "coverage_priority": "high",
-      "is_repeatable": false,
-      "repeat_condition": null,
-      "side_effects": [],
-      "branch_path": [
-        {
-          "dimension": "项目类型",
-          "value": "能力验证"
-        }
-      ],
-      "branch_values": [
-        "能力验证"
-      ],
-      "precondition_state_refs": [
-        {
-          "entity": "E-XM",
-          "dimension": "预通知状态",
-          "state": "未发送",
-          "raw_text": "预通知处于未发送状态",
-          "pattern": "p1_inherited"
-        },
-        {
-          "entity": "E-XM",
-          "dimension": "样品状态",
-          "state": "待核查",
-          "raw_text": "项目样品处于待核查状态",
-          "pattern": "p1_inherited"
-        },
-        {
-          "entity": "E-BMJL",
-          "dimension": "报名记录状态",
-          "state": "报名成功",
-          "raw_text": "报名记录处于报名成功状态",
-          "pattern": "p1_inherited"
-        }
-      ],
-      "constraint_predicate": null
-    },
-    {
       "id": "T-041",
       "entity": "E-XM",
       "dimension": "预通知状态",
@@ -4094,95 +3998,6 @@
           "dimension": "预通知状态",
           "state": "未发送",
           "raw_text": "预通知处于未发送状态",
-          "pattern": "p1_inherited"
-        },
-        {
-          "entity": "E-XM",
-          "dimension": "样品状态",
-          "state": "待核查",
-          "raw_text": "项目样品处于待核查状态",
-          "pattern": "p1_inherited"
-        },
-        {
-          "entity": "E-BMJL",
-          "dimension": "报名记录状态",
-          "state": "报名成功",
-          "raw_text": "报名记录处于报名成功状态",
-          "pattern": "p1_inherited"
-        }
-      ],
-      "constraint_predicate": null
-    },
-    {
-      "id": "T-042",
-      "entity": "E-XM",
-      "dimension": "预通知状态",
-      "from": "已审核",
-      "to": "已发送",
-      "action": "能力验证预通知",
-      "role": "项目管理员",
-      "preconditions": [
-        {
-          "text": "预通知处于已审核状态",
-          "type": "state_ref",
-          "ref": {
-            "entity": "E-XM",
-            "dimension": "预通知状态",
-            "state": "已审核"
-          }
-        },
-        {
-          "text": "项目样品处于待核查状态",
-          "type": "state_ref",
-          "ref": {
-            "entity": "E-XM",
-            "dimension": "样品状态",
-            "state": "待核查"
-          }
-        },
-        {
-          "text": "报名记录处于报名成功状态",
-          "type": "state_ref",
-          "ref": {
-            "entity": "E-BMJL",
-            "dimension": "报名记录状态",
-            "state": "报名成功"
-          }
-        }
-      ],
-      "expected_results": [
-        "预通知发送，预通知状态变为已发送"
-      ],
-      "risk_traits": [
-        "branch"
-      ],
-      "direction": "forward",
-      "priority": "P0",
-      "source_ref": "19.2实施阶段",
-      "note": {
-        "branch_dimension": "项目类型",
-        "doc_identity": "测量审核分支预通知（经审核发送单）",
-        "comment": "源自 e42；序判③；测量审核经审核后发送；R12；branch_values=[测量审核]；J8回喂：聚合行补子侧门禁E-BMJL.报名成功（记录行T-027前置）"
-      },
-      "coverage_priority": "high",
-      "is_repeatable": false,
-      "repeat_condition": null,
-      "side_effects": [],
-      "branch_path": [
-        {
-          "dimension": "项目类型",
-          "value": "测量审核"
-        }
-      ],
-      "branch_values": [
-        "测量审核"
-      ],
-      "precondition_state_refs": [
-        {
-          "entity": "E-XM",
-          "dimension": "预通知状态",
-          "state": "已审核",
-          "raw_text": "预通知处于已审核状态",
           "pattern": "p1_inherited"
         },
         {
@@ -4352,66 +4167,6 @@
       "constraint_predicate": null
     },
     {
-      "id": "T-045",
-      "entity": "E-XM",
-      "dimension": "预通知状态",
-      "from": "已发送",
-      "to": "已确认",
-      "action": "接收能力验证计划并确认",
-      "role": "能力验证参加者",
-      "preconditions": [
-        {
-          "text": "预通知处于已发送状态",
-          "type": "state_ref",
-          "ref": {
-            "entity": "E-XM",
-            "dimension": "预通知状态",
-            "state": "已发送"
-          }
-        }
-      ],
-      "expected_results": [
-        "参加者确认接收能力验证计划，预通知状态变为已确认"
-      ],
-      "risk_traits": [],
-      "direction": "forward",
-      "priority": "P1",
-      "source_ref": "19.4能力验证参加者工作流程分析",
-      "note": {
-        "inferred": true,
-        "branch_dimension": "项目类型",
-        "comment": "源自 e45；序判③；inferred：与e44同动作，已发送为'已发送/待确认'并存的系统侧视角现值；§19.4参加者确认对两分支均适用，双分支共用声明双值（J13）"
-      },
-      "coverage_priority": "critical",
-      "is_repeatable": false,
-      "repeat_condition": null,
-      "side_effects": [],
-      "branch_path": [
-        {
-          "dimension": "项目类型",
-          "value": "能力验证"
-        },
-        {
-          "dimension": "项目类型",
-          "value": "测量审核"
-        }
-      ],
-      "branch_values": [
-        "能力验证",
-        "测量审核"
-      ],
-      "precondition_state_refs": [
-        {
-          "entity": "E-XM",
-          "dimension": "预通知状态",
-          "state": "已发送",
-          "raw_text": "预通知处于已发送状态",
-          "pattern": "p1_inherited"
-        }
-      ],
-      "constraint_predicate": null
-    },
-    {
       "id": "T-046",
       "entity": "E-BMJL",
       "dimension": "报名记录样品状态",
@@ -4525,7 +4280,7 @@
       "source_ref": "19.2项目准备阶段",
       "note": {
         "branch_dimension": "项目类型",
-        "comment": "源自 e47；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 T-046；R7①豁免自报「同动作共创建」：父实体E-XM（项目状态/预通知状态）由本动作同批建立（T-003/T-036），携之即时序倒置；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 T-023；J3互斥branch_values"
+        "comment": "源自 e47；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 T-046；R7①豁免自报「同动作共创建」：父实体E-XM预通知状态由本动作同批建立（T-036），携之即时序倒置（项目状态出生已重锚 新建项目/T-003——2026-12-14 裁决：首行报名中为台账快照非本动作结果）；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 T-023；J3互斥branch_values"
       },
       "coverage_priority": "critical",
       "is_repeatable": false,
@@ -4776,7 +4531,7 @@
       "source_ref": "19.2项目准备阶段",
       "note": {
         "branch_dimension": "项目类型",
-        "comment": "源自 e51；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 T-050；R7①豁免自报「同动作共创建」：父实体E-XM（项目状态/预通知状态）由本动作同批建立（T-003/T-036），携之即时序倒置；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 T-023；J3互斥branch_values"
+        "comment": "源自 e51；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 T-050；R7①豁免自报「同动作共创建」：父实体E-XM预通知状态由本动作同批建立（T-036），携之即时序倒置（项目状态出生已重锚 新建项目/T-003——2026-12-14 裁决：首行报名中为台账快照非本动作结果）；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 T-023；J3互斥branch_values"
       },
       "coverage_priority": "critical",
       "is_repeatable": false,
@@ -4969,7 +4724,7 @@
       "source_ref": "19.2项目准备阶段",
       "note": {
         "branch_dimension": "项目类型",
-        "comment": "源自 e54；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 T-053；R7①豁免自报「同动作共创建」：父实体E-XM（项目状态/预通知状态）由本动作同批建立（T-003/T-036），携之即时序倒置；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 T-023；J3互斥branch_values"
+        "comment": "源自 e54；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 T-053；R7①豁免自报「同动作共创建」：父实体E-XM预通知状态由本动作同批建立（T-036），携之即时序倒置（项目状态出生已重锚 新建项目/T-003——2026-12-14 裁决：首行报名中为台账快照非本动作结果）；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 T-023；J3互斥branch_values"
       },
       "coverage_priority": "critical",
       "is_repeatable": false,
@@ -5205,7 +4960,7 @@
       "source_ref": "20.7.1项目列表",
       "note": {
         "inferred": true,
-        "comment": "源自 e59；序判⓪（frm=None）forward；R7①自报「同动作共创建：新建项目同批建立验证项目实例（E-XM），项目状态面首值出生于设计方案编制（T-001/T-003），故免携父state_ref」；inferred依据：新建项目时选择评价人员即建立评价（§20.7.1'新建项目时项目管理员可以选择评价人员'，第一个被选择的默认为评价组长）；R7⑥：评价状态initial承载行；R7⑤：新建项目为评价状态面首现动作"
+        "comment": "源自 e59；序判⓪（frm=None）forward；R7①自报「同动作共创建：新建项目同批建立验证项目实例（E-XM），项目状态面出生：测量审核分支挂本动作（T-003，2026-12-14 裁决重锚）、能力验证分支出生于设计方案编制（T-001）——故免携父state_ref（测量审核侧同批出生携之即时序倒置，能力验证侧出生晚于本动作）」；inferred依据：新建项目时选择评价人员即建立评价（§20.7.1'新建项目时项目管理员可以选择评价人员'，第一个被选择的默认为评价组长）；R7⑥：评价状态initial承载行；R7⑤：新建项目为评价状态面首现动作"
       },
       "coverage_priority": "critical",
       "is_repeatable": false,
@@ -6215,7 +5970,7 @@
         "E-XM",
         "E-BMJL"
       ],
-      "category": "display",
+      "category": "validation",
       "restrictive": false,
       "description": "[来源于XC-001] 报名待审核; 联动: T-002项目进入报名中后联动开启报名记录创建，新记录初始化为报名待审核",
       "enforcement": "mandatory",
@@ -6601,7 +6356,7 @@
   ],
   "_context": {
     "source": "P1 v19.2",
-    "generated_at": "2026-12-11T14:37:10.072974+08:00",
+    "generated_at": "2026-12-15T09:50:30.724074+08:00",
     "p1_meta": {
       "version": "19.2",
       "source": "网数中心能力验证服务平台升级维护项目-需求分析与设计",
@@ -7192,12 +6947,9 @@
           "T-037",
           "T-038",
           "T-039",
-          "T-040",
           "T-041",
-          "T-042",
           "T-043",
           "T-044",
-          "T-045",
           "T-046",
           "T-047",
           "T-048",
@@ -7438,6 +7190,17 @@
               "报告审核中": 3,
               "已结束": 4
             },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [
+                "进行中",
+                "报告审核中",
+                "已结束"
+              ],
+              "orphan_states": [],
+              "dim_kind": "table"
+            },
             "phase_mapping_by_branch": {
               "能力验证": {
                 "待开始": 0,
@@ -7452,6 +7215,30 @@
                 "进行中": 2,
                 "报告审核中": 3,
                 "已结束": 4
+              }
+            },
+            "phase_mapping_by_branch_basis": {
+              "能力验证": {
+                "semantic": "first_appearance",
+                "branch": "能力验证",
+                "appendage_states": [
+                  "进行中",
+                  "报告审核中",
+                  "已结束"
+                ],
+                "orphan_states": [],
+                "dim_kind": "table"
+              },
+              "测量审核": {
+                "semantic": "first_appearance",
+                "branch": "测量审核",
+                "appendage_states": [
+                  "进行中",
+                  "报告审核中",
+                  "已结束"
+                ],
+                "orphan_states": [],
+                "dim_kind": "table"
               }
             }
           },
@@ -7481,9 +7268,16 @@
               "已还样": 3,
               "无需还样": 3
             },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [],
+              "orphan_states": [],
+              "dim_kind": "table"
+            },
             "phase_mapping_by_branch": {
               "能力验证": {
-                "待核查": 2,
+                "待核查": 0,
                 "已核查": 1,
                 "待发样": 1,
                 "已发样": 2,
@@ -7491,12 +7285,31 @@
                 "无需还样": 3
               },
               "测量审核": {
-                "待核查": 2,
+                "待核查": 0,
                 "已核查": 1,
                 "待发样": 1,
                 "已发样": 2,
                 "已还样": 3,
                 "无需还样": 3
+              }
+            },
+            "phase_mapping_by_branch_basis": {
+              "能力验证": {
+                "semantic": "first_appearance",
+                "branch": "能力验证",
+                "appendage_states": [],
+                "orphan_states": [],
+                "dim_kind": "table"
+              },
+              "测量审核": {
+                "semantic": "first_appearance",
+                "branch": "测量审核",
+                "appendage_states": [
+                  "已还样",
+                  "无需还样"
+                ],
+                "orphan_states": [],
+                "dim_kind": "table"
               }
             }
           },
@@ -7509,7 +7322,6 @@
               "退回",
               "已审核",
               "已批准",
-              "已发送",
               "已确认"
             ],
             "initial": "未发送",
@@ -7517,39 +7329,73 @@
               "已确认"
             ],
             "note": {
-              "comment": "§19.3枚举行'通知状态'并入本维度承载（状态面唯一承载），流程表列名'预通知状态'；承载锚定裁决（登记册D1修订）：19.1列首现于能力验证计划发布行（值未发送，早于报名记录创建），按C32回喂改锚项目级实体E-XM，出生动作=能力验证计划发布（能力验证分支）/受理用户测量审核报名（测量审核分支）；已发送/已确认为流程表台账推导值；已批准为孤岛——回查§19.3枚举与§6实验室负责人'批准能力验证计划邀请函或通知'职责，无流程表落点语句，不立事件",
+              "comment": "§19.3枚举行'通知状态'并入本维度承载（状态面唯一承载），流程表列名'预通知状态'；承载锚定裁决（登记册D1修订）：19.1列首现于能力验证计划发布行（值未发送，早于报名记录创建），按C32回喂改锚项目级实体E-XM，出生动作=能力验证计划发布（能力验证分支）/受理用户测量审核报名（测量审核分支）；已发送/已确认为流程表台账推导值；已批准为孤岛——回查§19.3枚举与§6实验室负责人'批准能力验证计划邀请函或通知'职责，无流程表落点语句，不立事件；「已发送」经 add_state_alias 声明并入「待确认」（转录照录、P2 归一化，见序 6.6）",
               "ambiguity": "参加者侧确认交互（§19.4接收能力验证计划并确认）作用于项目级预通知，原文未按报名记录分列确认状态"
             },
             "phase_mapping": {
               "未发送": 0,
-              "已发送": 3,
-              "待审核": 1,
-              "待确认": 3,
-              "已审核": 2,
-              "已确认": 4,
-              "退回": 1,
-              "已批准": 0
+              "待确认": 1,
+              "已确认": 2,
+              "待审核": 3,
+              "退回": 4,
+              "已审核": 4,
+              "已批准": 5
+            },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [
+                "待审核",
+                "退回",
+                "已审核"
+              ],
+              "orphan_states": [
+                "已批准"
+              ],
+              "dim_kind": "table"
             },
             "phase_mapping_by_branch": {
               "能力验证": {
                 "未发送": 0,
-                "已发送": 1,
                 "待确认": 1,
                 "已确认": 2,
-                "待审核": 0,
-                "退回": 0,
-                "已审核": 0,
-                "已批准": 0
+                "待审核": 3,
+                "退回": 4,
+                "已审核": 4,
+                "已批准": 5
               },
               "测量审核": {
                 "未发送": 0,
                 "待审核": 1,
+                "退回": 2,
                 "已审核": 2,
-                "已发送": 3,
                 "待确认": 3,
                 "已确认": 4,
-                "退回": 1,
-                "已批准": 0
+                "已批准": 5
+              }
+            },
+            "phase_mapping_by_branch_basis": {
+              "能力验证": {
+                "semantic": "first_appearance",
+                "branch": "能力验证",
+                "appendage_states": [
+                  "待审核",
+                  "退回",
+                  "已审核"
+                ],
+                "orphan_states": [
+                  "已批准"
+                ],
+                "dim_kind": "table"
+              },
+              "测量审核": {
+                "semantic": "first_appearance",
+                "branch": "测量审核",
+                "appendage_states": [],
+                "orphan_states": [
+                  "已批准"
+                ],
+                "dim_kind": "table"
               }
             }
           }
@@ -7581,14 +7427,61 @@
             },
             "phase_mapping": {
               "报名待审核": 0,
+              "已撤销": 0,
+              "报名退回": 1,
               "报名成功": 1,
               "结果待提交": 2,
               "结果已提交": 3,
-              "报告/证书审核中": 4,
-              "报告/证书已发布": 5,
-              "已撤销": 5,
-              "报名退回": 0,
-              "结果退回修改": 3
+              "结果退回修改": 4,
+              "报告/证书审核中": 5,
+              "报告/证书已发布": 6
+            },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [],
+              "orphan_states": [],
+              "dim_kind": "table"
+            },
+            "phase_mapping_by_branch": {
+              "能力验证": {
+                "报名待审核": 0,
+                "已撤销": 0,
+                "报名退回": 1,
+                "报名成功": 1,
+                "结果待提交": 2,
+                "结果已提交": 3,
+                "结果退回修改": 4,
+                "报告/证书审核中": 5,
+                "报告/证书已发布": 6
+              },
+              "测量审核": {
+                "报名待审核": 0,
+                "已撤销": 0,
+                "报名退回": 1,
+                "报名成功": 1,
+                "结果待提交": 2,
+                "结果已提交": 3,
+                "结果退回修改": 4,
+                "报告/证书审核中": 5,
+                "报告/证书已发布": 6
+              }
+            },
+            "phase_mapping_by_branch_basis": {
+              "能力验证": {
+                "semantic": "first_appearance",
+                "branch": "能力验证",
+                "appendage_states": [],
+                "orphan_states": [],
+                "dim_kind": "table"
+              },
+              "测量审核": {
+                "semantic": "first_appearance",
+                "branch": "测量审核",
+                "appendage_states": [],
+                "orphan_states": [],
+                "dim_kind": "table"
+              }
             }
           },
           {
@@ -7608,7 +7501,16 @@
               "待发样": 0,
               "待收样": 1,
               "已收样": 2,
-              "已确认": 0
+              "已确认": 3
+            },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [],
+              "orphan_states": [
+                "已确认"
+              ],
+              "dim_kind": "narrative"
             }
           },
           {
@@ -7627,6 +7529,39 @@
             "phase_mapping": {
               "待缴费": 0,
               "已缴费": 1
+            },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [],
+              "orphan_states": [],
+              "dim_kind": "table"
+            },
+            "phase_mapping_by_branch": {
+              "能力验证": {
+                "待缴费": 0,
+                "已缴费": 1
+              },
+              "测量审核": {
+                "待缴费": 0,
+                "已缴费": 1
+              }
+            },
+            "phase_mapping_by_branch_basis": {
+              "能力验证": {
+                "semantic": "first_appearance",
+                "branch": "能力验证",
+                "appendage_states": [],
+                "orphan_states": [],
+                "dim_kind": "table"
+              },
+              "测量审核": {
+                "semantic": "first_appearance",
+                "branch": "测量审核",
+                "appendage_states": [],
+                "orphan_states": [],
+                "dim_kind": "table"
+              }
             }
           },
           {
@@ -7645,6 +7580,39 @@
             "phase_mapping": {
               "待开票": 0,
               "已开票": 1
+            },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [],
+              "orphan_states": [],
+              "dim_kind": "table"
+            },
+            "phase_mapping_by_branch": {
+              "能力验证": {
+                "待开票": 0,
+                "已开票": 1
+              },
+              "测量审核": {
+                "待开票": 0,
+                "已开票": 1
+              }
+            },
+            "phase_mapping_by_branch_basis": {
+              "能力验证": {
+                "semantic": "first_appearance",
+                "branch": "能力验证",
+                "appendage_states": [],
+                "orphan_states": [],
+                "dim_kind": "table"
+              },
+              "测量审核": {
+                "semantic": "first_appearance",
+                "branch": "测量审核",
+                "appendage_states": [],
+                "orphan_states": [],
+                "dim_kind": "table"
+              }
             }
           }
         ]
@@ -7668,6 +7636,39 @@
             "phase_mapping": {
               "未发送": 0,
               "已发送": 1
+            },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [],
+              "orphan_states": [],
+              "dim_kind": "table"
+            },
+            "phase_mapping_by_branch": {
+              "能力验证": {
+                "未发送": 0,
+                "已发送": 1
+              },
+              "测量审核": {
+                "未发送": 0,
+                "已发送": 1
+              }
+            },
+            "phase_mapping_by_branch_basis": {
+              "能力验证": {
+                "semantic": "first_appearance",
+                "branch": "能力验证",
+                "appendage_states": [],
+                "orphan_states": [],
+                "dim_kind": "table"
+              },
+              "测量审核": {
+                "semantic": "first_appearance",
+                "branch": "测量审核",
+                "appendage_states": [],
+                "orphan_states": [],
+                "dim_kind": "table"
+              }
             }
           }
         ]
@@ -7693,6 +7694,13 @@
               "待评价": 0,
               "评价中": 1,
               "已确认": 2
+            },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [],
+              "orphan_states": [],
+              "dim_kind": "narrative"
             }
           }
         ]
@@ -7718,7 +7726,14 @@
               "待审核": 0,
               "启用": 1,
               "退回修改": 1,
-              "停用": 1
+              "停用": 2
+            },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [],
+              "orphan_states": [],
+              "dim_kind": "narrative"
             }
           }
         ]
@@ -7740,7 +7755,14 @@
             },
             "phase_mapping": {
               "启用": 0,
-              "停用": 0
+              "停用": 1
+            },
+            "phase_mapping_basis": {
+              "semantic": "first_appearance",
+              "branch": null,
+              "appendage_states": [],
+              "orphan_states": [],
+              "dim_kind": "narrative"
             }
           }
         ]
@@ -7875,6 +7897,12 @@
         "name": "验证项目",
         "type": "core",
         "desc": "能力验证/测量审核业务项目，承载项目状态、样品状态与预通知状态三个状态面（§19.3验证项目状态组及通知状态行）",
+        "tags": [
+          "approvable",
+          "collaborative",
+          "configurable",
+          "multi-state"
+        ],
         "attributes": [
           {
             "name": "项目编号",
@@ -7943,6 +7971,12 @@
         "name": "报名记录",
         "type": "core",
         "desc": "参加者报名形成的业务记录，承载报名记录状态、报名记录样品状态、费用状态、发票状态四个状态面（§19.3报名记录状态组；通知状态行改锚E-XM承载，登记册D1修订）",
+        "tags": [
+          "approvable",
+          "multi-state",
+          "collaborative",
+          "expirable"
+        ],
         "attributes": [
           {
             "name": "报名编号",
@@ -7986,6 +8020,9 @@
         "name": "缴费通知单",
         "type": "core",
         "desc": "报名时同批创建的缴费通知单据，承载发送状态（§19.1/§19.2流程表缴费通知单列）",
+        "tags": [
+          "collaborative"
+        ],
         "attributes": []
       },
       {
@@ -7993,6 +8030,10 @@
         "name": "评价",
         "type": "core",
         "desc": "项目评价任务，新建项目选择评价人员时建立，承载评价状态（§20.7项目评价）",
+        "tags": [
+          "approvable",
+          "collaborative"
+        ],
         "attributes": [
           {
             "name": "及格分",
@@ -8006,6 +8047,11 @@
         "name": "实验室",
         "type": "core",
         "desc": "参加机构实验室信息，新增状态字段需经管理用户审核通过后方可用于项目报名（§20.3.1/§20.4.1）",
+        "tags": [
+          "approvable",
+          "collaborative",
+          "foundation"
+        ],
         "attributes": [
           {
             "name": "实验室名称",
@@ -8099,6 +8145,9 @@
         "name": "标准库",
         "type": "managed",
         "desc": "完整的、可被引用的标准集合基础数据（§20.4.2标准库管理核心概念）",
+        "tags": [
+          "foundation"
+        ],
         "attributes": [
           {
             "name": "标准库编号",
@@ -8127,6 +8176,7 @@
         "name": "测试项",
         "type": "managed",
         "desc": "标准库下属测试项/参数，支持子项嵌套；子领域测试项由表单方式变更为选择方式，选择数据来源于标准库（§20.4.2/§20.4.3）",
+        "tags": [],
         "attributes": [
           {
             "name": "标号",
@@ -8145,6 +8195,7 @@
         "name": "缴费记录",
         "type": "managed",
         "desc": "缴费/付款记录，支持多次付款与退款，退款后更新项目费用为实际付款金额（§20.10.1/§20.10.2.3/§20.5.2.1）",
+        "tags": [],
         "attributes": [
           {
             "name": "支付方式",
@@ -8203,6 +8254,7 @@
         "name": "审核任务",
         "type": "managed",
         "desc": "流程审批任务，用户通过表单或审核一个已存在的任务时生成新的审核任务（§20.9.1流程审批）",
+        "tags": [],
         "attributes": [
           {
             "name": "任务类型",
@@ -8236,6 +8288,7 @@
         "name": "信息发送记录",
         "type": "managed",
         "desc": "系统信息发送历史记录，内容包含发送方式、接收人、发送时间、发送人、发送结果（§20.4.4信息发送记录）",
+        "tags": [],
         "attributes": [
           {
             "name": "接收号码",
@@ -8340,7 +8393,21 @@
           "文件整理",
           "消息发送",
           "机构代码导入",
-          "批量处理"
+          "批量处理",
+          "新建项目",
+          "能力验证计划发布",
+          "受理用户测量审核报名",
+          "能力验证预通知",
+          "样品发放,作业指导书发送",
+          "编制证书",
+          "另存常用",
+          "导出项目通知书",
+          "报名审核",
+          "编制缴纳测量审核费用通知",
+          "结果报告回收",
+          "发放结果报告和证书",
+          "查询发送记录",
+          "查看消息详情"
         ]
       },
       {
@@ -8348,13 +8415,29 @@
         "operations": [
           "查询报名项目",
           "下载预通知文件",
-          "上传缴费证明"
+          "上传缴费证明",
+          "接收能力验证计划并确认",
+          "报名",
+          "撤销报名",
+          "缴费",
+          "上传付款单",
+          "参加者测试与结果提交",
+          "参加者测试与结果提交，返样",
+          "提交结果报告",
+          "接收样品"
         ]
       },
       {
         "role": "策划人员",
         "operations": [
-          "编制文件"
+          "编制文件",
+          "设计方案编制",
+          "任务通知书编制",
+          "作业指导书编制",
+          "编制结果报告",
+          "编制结果通知单",
+          "项目验收总结",
+          "记录归档"
         ]
       },
       {
@@ -8362,7 +8445,10 @@
         "operations": [
           "查询缴费信息",
           "导出缴费信息",
-          "修改备注"
+          "修改备注",
+          "发票开具",
+          "修改财务备注",
+          "缴费单退款"
         ]
       },
       {
@@ -8385,13 +8471,94 @@
           "用户角色管理",
           "机构管理",
           "内容管理",
-          "通知管理"
+          "通知管理",
+          "新增标准库",
+          "修改标准库",
+          "删除标准库",
+          "停用标准库",
+          "启用标准库",
+          "管理测试项",
+          "新增测试项",
+          "修改测试项",
+          "删除测试项"
         ]
       },
       {
         "role": "管理用户",
         "operations": [
-          "查询实验室"
+          "查询实验室",
+          "实验室审核",
+          "停用实验室",
+          "启用实验室"
+        ]
+      },
+      {
+        "role": "技术主管",
+        "operations": [
+          "审核预通知",
+          "技术主管审核报告",
+          "批量审核",
+          "导出审批流程列表"
+        ]
+      },
+      {
+        "role": "样品制备人员",
+        "operations": [
+          "样品核查"
+        ]
+      },
+      {
+        "role": "样品管理员",
+        "operations": [
+          "样品领用登记"
+        ]
+      },
+      {
+        "role": "授权签字人",
+        "operations": [
+          "授权签字人批准",
+          "批量审核",
+          "导出审批流程列表"
+        ]
+      },
+      {
+        "role": "实验室负责人",
+        "operations": [
+          "实验室负责人批准证书",
+          "批量审核",
+          "导出审批流程列表"
+        ]
+      },
+      {
+        "role": "评价组长",
+        "operations": [
+          "另存常用",
+          "结果确认",
+          "退回修改",
+          "完善测试项目及评价细则",
+          "调整细则",
+          "保存历史"
+        ]
+      },
+      {
+        "role": "评价人员",
+        "operations": [
+          "评价",
+          "导出评价结果",
+          "对评价进行统计"
+        ]
+      },
+      {
+        "role": "统计人员",
+        "operations": [
+          "对评价进行统计"
+        ]
+      },
+      {
+        "role": "机构",
+        "operations": [
+          "新增实验室信息",
+          "修改实验室信息"
         ]
       }
     ],
@@ -8487,6 +8654,479 @@
       {
         "xc_id": "XC-023",
         "status": "br"
+      }
+    ],
+    "flow_tables": [
+      {
+        "branch": "能力验证",
+        "source_ref": "19.1能力验证提供者流程",
+        "rows": [
+          {
+            "row": 1,
+            "actions": [
+              "任务通知书编制"
+            ],
+            "values": {}
+          },
+          {
+            "row": 2,
+            "actions": [
+              "设计方案编制"
+            ],
+            "values": {
+              "E-XM.项目状态": [
+                "待开始"
+              ]
+            }
+          },
+          {
+            "row": 3,
+            "actions": [
+              "能力验证计划发布"
+            ],
+            "values": {
+              "E-XM.项目状态": [
+                "报名中"
+              ],
+              "E-XM.预通知状态": [
+                "未发送"
+              ]
+            }
+          },
+          {
+            "row": 4,
+            "actions": [
+              "报名",
+              "撤销报名"
+            ],
+            "values": {
+              "E-BMJL.报名记录状态": [
+                "报名待审核",
+                "已撤销"
+              ],
+              "E-JFTZ.缴费通知单状态": [
+                "未发送"
+              ],
+              "E-BMJL.费用状态": [
+                "待缴费"
+              ],
+              "E-BMJL.发票状态": [
+                "待开票"
+              ]
+            },
+            "note": {
+              "comment": "撤销报名为推断动作：本行报名记录状态格『报名待审核/已撤销』斜杠对（该斜杠对在§19.1报名行与§19.2受理报名行均出现，t24裁决）"
+            }
+          },
+          {
+            "row": 5,
+            "actions": [
+              "报名审核"
+            ],
+            "values": {
+              "E-BMJL.报名记录状态": [
+                "报名退回",
+                "报名成功"
+              ],
+              "E-JFTZ.缴费通知单状态": [
+                "已发送"
+              ]
+            }
+          },
+          {
+            "row": 6,
+            "actions": [
+              "缴费"
+            ],
+            "values": {
+              "E-XM.样品状态": [
+                "待核查"
+              ],
+              "E-BMJL.费用状态": [
+                "已缴费"
+              ]
+            }
+          },
+          {
+            "row": 7,
+            "actions": [
+              "发票开具"
+            ],
+            "values": {
+              "E-BMJL.发票状态": [
+                "已开票"
+              ]
+            },
+            "note": {
+              "comment": "费用状态格原文『已缴费/未缴费』；未缴费非§19.3声明值（声明值仅待缴费/已缴费），按延续值不记新出现"
+            }
+          },
+          {
+            "row": 8,
+            "actions": [
+              "能力验证预通知"
+            ],
+            "values": {
+              "E-XM.预通知状态": [
+                "待确认"
+              ],
+              "E-BMJL.报名记录状态": [
+                "结果待提交"
+              ]
+            }
+          },
+          {
+            "row": 9,
+            "actions": [
+              "样品核查"
+            ],
+            "values": {
+              "E-XM.样品状态": [
+                "已核查",
+                "待发样"
+              ]
+            }
+          },
+          {
+            "row": 10,
+            "actions": [
+              "样品发放,作业指导书发送"
+            ],
+            "values": {
+              "E-XM.样品状态": [
+                "已发样"
+              ],
+              "E-XM.预通知状态": [
+                "已确认"
+              ]
+            }
+          },
+          {
+            "row": 11,
+            "actions": [
+              "参加者测试与结果提交"
+            ],
+            "values": {
+              "E-XM.样品状态": [
+                "已还样",
+                "无需还样"
+              ],
+              "E-BMJL.报名记录状态": [
+                "结果已提交"
+              ]
+            }
+          },
+          {
+            "row": 12,
+            "actions": [
+              "结果报告回收"
+            ],
+            "values": {
+              "E-BMJL.报名记录状态": [
+                "结果退回修改"
+              ]
+            }
+          },
+          {
+            "row": 13,
+            "actions": [
+              "评价人员进行评价"
+            ],
+            "values": {}
+          },
+          {
+            "row": 14,
+            "actions": [
+              "对评价进行统计"
+            ],
+            "values": {}
+          },
+          {
+            "row": 15,
+            "actions": [
+              "编制结果报告"
+            ],
+            "values": {
+              "E-BMJL.报名记录状态": [
+                "报告/证书审核中"
+              ]
+            }
+          },
+          {
+            "row": 16,
+            "actions": [
+              "技术主管审核报告"
+            ],
+            "values": {}
+          },
+          {
+            "row": 17,
+            "actions": [
+              "报告、结果通知单授权签字人/证书实验室负责人批准"
+            ],
+            "values": {}
+          },
+          {
+            "row": 18,
+            "actions": [
+              "发放结果报告和证书"
+            ],
+            "values": {
+              "E-BMJL.报名记录状态": [
+                "报告/证书已发布"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "branch": "测量审核",
+        "source_ref": "19.2测量审核提供者流程",
+        "rows": [
+          {
+            "row": 1,
+            "actions": [
+              "受理用户测量审核报名",
+              "撤销报名"
+            ],
+            "values": {
+              "E-XM.项目状态": [
+                "报名中"
+              ],
+              "E-BMJL.报名记录状态": [
+                "报名待审核",
+                "已撤销"
+              ],
+              "E-JFTZ.缴费通知单状态": [
+                "未发送"
+              ],
+              "E-BMJL.费用状态": [
+                "待缴费"
+              ],
+              "E-BMJL.发票状态": [
+                "待开票"
+              ]
+            },
+            "note": {
+              "comment": "撤销报名为推断动作：本行报名记录状态格『报名待审核/已撤销』斜杠对（与§19.1报名行同格证据，t24裁决）；E-XM.项目状态=报名中为台账快照（受理报名的前提非结果，2026-12-14 裁决），项目状态出生挂新建项目/t03"
+            }
+          },
+          {
+            "row": 2,
+            "actions": [
+              "报名审核"
+            ],
+            "values": {
+              "E-BMJL.报名记录状态": [
+                "报名退回",
+                "报名成功"
+              ],
+              "E-JFTZ.缴费通知单状态": [
+                "已发送"
+              ]
+            }
+          },
+          {
+            "row": 3,
+            "actions": [
+              "编制缴纳测量审核费用通知"
+            ],
+            "values": {}
+          },
+          {
+            "row": 4,
+            "actions": [
+              "缴费"
+            ],
+            "values": {
+              "E-BMJL.费用状态": [
+                "已缴费"
+              ]
+            }
+          },
+          {
+            "row": 5,
+            "actions": [
+              "发票开具"
+            ],
+            "values": {
+              "E-XM.预通知状态": [
+                "未发送"
+              ],
+              "E-BMJL.发票状态": [
+                "已开票"
+              ]
+            }
+          },
+          {
+            "row": 6,
+            "actions": [
+              "任务通知书编制"
+            ],
+            "values": {}
+          },
+          {
+            "row": 7,
+            "actions": [
+              "设计方案编制"
+            ],
+            "values": {
+              "E-XM.项目状态": [
+                "待开始"
+              ]
+            }
+          },
+          {
+            "row": 8,
+            "actions": [
+              "样品领用登记"
+            ],
+            "values": {
+              "E-XM.样品状态": [
+                "待核查"
+              ],
+              "E-XM.预通知状态": [
+                "待审核"
+              ]
+            }
+          },
+          {
+            "row": 9,
+            "actions": [
+              "作业指导书编制"
+            ],
+            "values": {
+              "E-XM.预通知状态": [
+                "退回",
+                "已审核"
+              ]
+            }
+          },
+          {
+            "row": 10,
+            "actions": [
+              "能力验证预通知"
+            ],
+            "values": {
+              "E-XM.预通知状态": [
+                "待确认"
+              ],
+              "E-BMJL.报名记录状态": [
+                "结果待提交"
+              ]
+            }
+          },
+          {
+            "row": 11,
+            "actions": [
+              "样品核查"
+            ],
+            "values": {
+              "E-XM.样品状态": [
+                "已核查",
+                "待发样"
+              ]
+            }
+          },
+          {
+            "row": 12,
+            "actions": [
+              "样品发放,作业指导书发送"
+            ],
+            "values": {
+              "E-XM.样品状态": [
+                "已发样"
+              ],
+              "E-XM.预通知状态": [
+                "已确认"
+              ]
+            }
+          },
+          {
+            "row": 13,
+            "actions": [
+              "参加者测试与结果提交，返样"
+            ],
+            "values": {
+              "E-BMJL.报名记录状态": [
+                "结果已提交"
+              ]
+            }
+          },
+          {
+            "row": 14,
+            "actions": [
+              "结果报告回收"
+            ],
+            "values": {
+              "E-BMJL.报名记录状态": [
+                "结果退回修改"
+              ]
+            }
+          },
+          {
+            "row": 15,
+            "actions": [
+              "评价人员进行评价"
+            ],
+            "values": {}
+          },
+          {
+            "row": 16,
+            "actions": [
+              "对评价进行统计"
+            ],
+            "values": {}
+          },
+          {
+            "row": 17,
+            "actions": [
+              "编制结果通知单"
+            ],
+            "values": {
+              "E-BMJL.报名记录状态": [
+                "报告/证书审核中"
+              ]
+            }
+          },
+          {
+            "row": 18,
+            "actions": [
+              "技术主管审核报告"
+            ],
+            "values": {}
+          },
+          {
+            "row": 19,
+            "actions": [
+              "结果通知单授权签字人/证书实验室负责人批准"
+            ],
+            "values": {}
+          },
+          {
+            "row": 20,
+            "actions": [
+              "发放结果报告和证书"
+            ],
+            "values": {
+              "E-BMJL.报名记录状态": [
+                "报告/证书已发布"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "state_aliases": [
+      {
+        "entity": "E-XM",
+        "dimension": "预通知状态",
+        "alias": "已发送",
+        "canonical": "待确认",
+        "source_ref": "19.1实施阶段；19.2实施阶段；20.5通知状态枚举",
+        "note": {
+          "comment": "2026-12-15 用户裁决：流程表「已发送/待确认」同格同阶段（发送者/接收者双视角），§20.5/§19.3 官方枚举值域无「已发送」——并入「待确认」单一状态"
+        }
       }
     ],
     "judgments": [
@@ -8692,15 +9332,7 @@
       },
       {
         "category": "branch_values owned",
-        "desc": "T-040: 生命周期归属 ['能力验证']，不展开变体（伪变体抑制）"
-      },
-      {
-        "category": "branch_values owned",
         "desc": "T-041: 生命周期归属 ['能力验证']，不展开变体（伪变体抑制）"
-      },
-      {
-        "category": "branch_values owned",
-        "desc": "T-042: 生命周期归属 ['测量审核']，不展开变体（伪变体抑制）"
       },
       {
         "category": "branch_values owned",
@@ -8709,10 +9341,6 @@
       {
         "category": "branch_values owned",
         "desc": "T-044: 生命周期归属 ['能力验证', '测量审核']，不展开变体（伪变体抑制）"
-      },
-      {
-        "category": "branch_values owned",
-        "desc": "T-045: 生命周期归属 ['能力验证', '测量审核']，不展开变体（伪变体抑制）"
       },
       {
         "category": "branch_values owned",
@@ -8784,11 +9412,7 @@
       },
       {
         "category": "crud_action_dedup",
-        "desc": "EO-CRU-004 被同动作转换组（7 条，挂号 T-003）覆盖，去重"
-      },
-      {
-        "category": "crud_action_dedup",
-        "desc": "EO-CRU-007 被同动作转换组（6 条，挂号 T-005）覆盖，去重"
+        "desc": "EO-CRU-004 被同动作转换组（6 条，挂号 T-036）覆盖，去重"
       },
       {
         "category": "crud_action_dedup",
@@ -8796,7 +9420,7 @@
       },
       {
         "category": "crud_action_dedup",
-        "desc": "EO-CRU-009 被同动作转换组（2 条，挂号 T-044）覆盖，去重"
+        "desc": "EO-CRU-009 被同动作转换组（1 条，挂号 T-044）覆盖，去重"
       },
       {
         "category": "crud_action_dedup",
@@ -8824,7 +9448,7 @@
       },
       {
         "category": "crud_action_dedup",
-        "desc": "EO-CRU-029 被同动作转换组（7 条，挂号 T-023）覆盖，去重"
+        "desc": "EO-CRU-029 被同动作转换组（6 条，挂号 T-023）覆盖，去重"
       },
       {
         "category": "crud_action_dedup",
@@ -8895,150 +9519,6 @@
         "desc": "EO-CRU-062 被同动作转换组（1 条，挂号 T-072）覆盖，去重"
       },
       {
-        "category": "XC LLM classify",
-        "desc": "XC-002: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-003: keyword未命中，LLM判为 br"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-004: keyword未命中，LLM判为 br"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-005: keyword未命中，LLM判为 br"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-006: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-007: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-008: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-009: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-010: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-011: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-012: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-013: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-014: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-015: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-016: keyword未命中，LLM判为 br"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-017: keyword未命中，LLM判为 br"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-018: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-019: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-020: keyword未命中，LLM判为 br"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-021: keyword未命中，LLM判为 br"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-022: keyword未命中，LLM判为 br"
-      },
-      {
-        "category": "XC LLM classify",
-        "desc": "XC-023: keyword未命中，LLM判为 constraint"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-002: dependent T-002 preconditions 无 state_ref 指向 enabler E-BMJL.报名成功，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-006: dependent T-013 preconditions 无 state_ref 指向 enabler E-BMJL.待发样，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-007: dependent T-014 preconditions 无 state_ref 指向 enabler E-BMJL.待发样，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-008: dependent T-015 preconditions 无 state_ref 指向 enabler E-BMJL.结果待提交，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-009: dependent T-015 preconditions 无 state_ref 指向 enabler E-BMJL.结果待提交，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-010: dependent T-015 preconditions 无 state_ref 指向 enabler E-BMJL.结果待提交，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-011: dependent T-015 preconditions 无 state_ref 指向 enabler E-BMJL.结果待提交，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-012: dependent T-011 preconditions 无 state_ref 指向 enabler E-BMJL.结果已提交，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-013: dependent T-022 preconditions 无 state_ref 指向 enabler E-JFTZ.未发送，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-014: dependent T-022 preconditions 无 state_ref 指向 enabler E-JFTZ.未发送，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-015: dependent T-025 preconditions 无 state_ref 指向 enabler E-XM.待核查，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-018: dependent T-039 preconditions 无 state_ref 指向 enabler E-BMJL.报名成功，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-019: dependent T-039 preconditions 无 state_ref 指向 enabler E-BMJL.报名成功，转 BR"
-      },
-      {
-        "category": "CO R4 constraint fail",
-        "desc": "XC-023: dependent T-059 preconditions 无 state_ref 指向 enabler E-BMJL.结果已提交，转 BR"
-      },
-      {
         "category": "CO auto XC dependent ambiguous",
         "desc": "XC-001: target_condition='报名待审核' 无法唯一确定 dependent，候选 2 个 ['T-022', 'T-023'] (from=None, to=报名待审核)，升级跳过(不取第一条)"
       },
@@ -9047,162 +9527,86 @@
         "desc": "SR E-BMJL->E-JFTZ: structural_relations 无 source_ref，置 null"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 display"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-XM.项目状态: fa 5 值（table，追加 ['进行中', '报告审核中', '已结束']，孤值 无）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-XM.样品状态: fa 6 值（table，追加 无，孤值 无）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-XM.预通知状态: fa 7 值（table，追加 ['待审核', '退回', '已审核']，孤值 ['已批准']）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-BMJL.报名记录状态: fa 9 值（table，追加 无，孤值 无）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-BMJL.报名记录样品状态: fa 4 值（narrative，追加 无，孤值 ['已确认']）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-BMJL.费用状态: fa 2 值（table，追加 无，孤值 无）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-BMJL.发票状态: fa 2 值（table，追加 无，孤值 无）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-JFTZ.缴费通知单状态: fa 2 值（table，追加 无，孤值 无）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-PJ.评价状态: fa 3 值（narrative，追加 无，孤值 无）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-LAB.实验室状态: fa 4 值（narrative，追加 无，孤值 无）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_first_appearance",
+        "desc": "E-BZ.标准库状态: fa 2 值（narrative，追加 无，孤值 无）"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_by_branch_first_appearance",
+        "desc": "E-XM.项目状态: fa per-branch ['能力验证', '测量审核']; 能力验证[table]; 测量审核[table]"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_by_branch_first_appearance",
+        "desc": "E-XM.样品状态: fa per-branch ['能力验证', '测量审核']; 能力验证[table]; 测量审核[table]"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_by_branch_first_appearance",
+        "desc": "E-XM.预通知状态: fa per-branch ['能力验证', '测量审核']; 能力验证[table]; 测量审核[table]"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_by_branch_first_appearance",
+        "desc": "E-BMJL.报名记录状态: fa per-branch ['能力验证', '测量审核']; 能力验证[table]; 测量审核[table]"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_by_branch_first_appearance",
+        "desc": "E-BMJL.费用状态: fa per-branch ['能力验证', '测量审核']; 能力验证[table]; 测量审核[table]"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
+        "category": "phase_mapping_by_branch_first_appearance",
+        "desc": "E-BMJL.发票状态: fa per-branch ['能力验证', '测量审核']; 能力验证[table]; 测量审核[table]"
       },
       {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
-      },
-      {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
-      },
-      {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
-      },
-      {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
-      },
-      {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
-      },
-      {
-        "category": "RO-BR LLM category",
-        "desc": "XC→RO-BR: keyword未命中，LLM判为 validation"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-XM.项目状态: derived 5 phases, terminals pinned to 4"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-XM.样品状态: derived 6 phases, terminals pinned to 3"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-XM.预通知状态: derived 8 phases, terminals pinned to 4"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-BMJL.报名记录状态: derived 9 phases, terminals pinned to 5"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-BMJL.报名记录样品状态: derived 4 phases, terminals pinned to 2"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-BMJL.费用状态: derived 2 phases, terminals pinned to 1"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-BMJL.发票状态: derived 2 phases, terminals pinned to 1"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-JFTZ.缴费通知单状态: derived 2 phases, terminals pinned to 1"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-PJ.评价状态: derived 3 phases, terminals pinned to 2"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-LAB.实验室状态: derived 4 phases, terminals pinned to 1"
-      },
-      {
-        "category": "phase_mapping_derived",
-        "desc": "E-BZ.标准库状态: derived 2 phases, terminals pinned to 0"
-      },
-      {
-        "category": "phase_mapping_by_branch",
-        "desc": "E-XM.项目状态: per-branch lifecycle phases for ['测量审核', '能力验证']; 能力验证 initial=待开始; 测量审核 initial=报名中"
-      },
-      {
-        "category": "phase_mapping_by_branch",
-        "desc": "E-XM.样品状态: per-branch lifecycle phases for ['测量审核', '能力验证']; 能力验证 initial=已核查; 测量审核 initial=已核查"
-      },
-      {
-        "category": "phase_mapping_by_branch",
-        "desc": "E-XM.预通知状态: per-branch lifecycle phases for ['测量审核', '能力验证']; 能力验证 initial=未发送; 测量审核 initial=未发送"
+        "category": "phase_mapping_by_branch_first_appearance",
+        "desc": "E-JFTZ.缴费通知单状态: fa per-branch ['能力验证', '测量审核']; 能力验证[table]; 测量审核[table]"
       }
     ],
     "warnings": [
       {
-        "category": "phase_mapping cycle detected",
-        "desc": "E-XM.项目状态: forward_adj 有环（P1 direction 可能有误，backward 边被标成 forward），降级用 states 列表顺序作为 phase_mapping"
+        "category": "state_alias",
+        "desc": "E-XM.预通知状态: 状态别名 '已发送' → '待确认'（P1 声明，P2 入口归一化；同签名转换去重 3 条）"
       }
     ],
     "snapshot": {
-      "to_index_size": 72,
+      "to_index_size": 69,
       "co_list_size": 1,
       "xc_status_summary": {
         "total_xc": 23,
@@ -9210,11 +9614,11 @@
         "as_br": 23
       },
       "precondition_state_refs_coverage": {
-        "total_preconditions": 99,
-        "total_state_refs_expected": 90,
-        "total_state_refs_resolved": 90,
+        "total_preconditions": 92,
+        "total_state_refs_expected": 83,
+        "total_state_refs_resolved": 83,
         "unresolved_count": 0,
-        "p1_inherited_count": 90,
+        "p1_inherited_count": 83,
         "p2_filled_count": 0
       },
       "phase_mapping_coverage": {

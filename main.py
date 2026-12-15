@@ -236,9 +236,9 @@ def run_p3_pipeline(
             "total_procedures": len(procedures),
             "type_counts": type_counts,
             "phase_counts": phase_counts,
-            # 取整到秒：遥测统计不参与内容确定性（两次运行差 0.01s 会破坏
-            # 输出字节级可比，评审工作流依赖 diff 归零）
-            "elapsed_seconds": round(elapsed),
+            # elapsed_seconds 已移出产物：墙钟时间写进输出文件，文件就永远
+            # 不可能字节级可复现（评审工作流依赖 diff 归零）。耗时遥测在
+            # 上方 "[OK] Pipeline completed in ..." 日志行保留。
         },
         # 方案 B: clause → source_ids → proc_ids 追溯索引
         # validator 可直接用此索引检查需求条目覆盖度，无需关键词匹配
@@ -406,6 +406,74 @@ def _correct_branch_titles(procedures: list[dict]) -> None:
             proc["title"] = new_title
 
 
+def _fix_doubled_terms(procedures: list[dict]) -> None:
+    """标题词首叠字修正（确定性、幂等）。
+
+    标题 LLM 缓存偶发把分支值/实体名词首字打两遍（v15 PROC-055
+    「的能能力验证项目」应为「的能力验证项目」，错字被内容寻址缓存固化，
+    每次复现）。词表 = 全量分支值 ∪ 实体名；对词 T，标题中 T[0]+T
+    折叠为 T。词表驱动，不伤合法叠字（该模式在汉语词组中不合法）。
+    """
+    terms: set[str] = set()
+    for proc in procedures:
+        for g in proc.get("givens") or []:
+            if isinstance(g, dict) and g.get("given_type") == "branch":
+                v = (g.get("state") or "").strip()
+                if v:
+                    terms.add(v)
+        e = (proc.get("entity") or "").strip()
+        if e:
+            terms.add(e)
+    if not terms:
+        return
+    for proc in procedures:
+        t = proc.get("title") or ""
+        if not t:
+            continue
+        nt = t
+        for term in sorted(terms, key=len, reverse=True):
+            nt = nt.replace(term[0] + term, term)
+        if nt != t:
+            proc["title"] = nt
+
+
+def _append_branch_qualifier(procedures: list[dict]) -> None:
+    """分支限定词标题织入（2026-12-15 用户裁决）。
+
+    分支用例标题尾部追加「（维度=值）」，消除跨分支同名用例
+    （PROC-053/054 类：用例体逐字相同，仅分支与依赖链不同）的不可辨识性。
+    标题正文已含本分支值（动作名占位保护后——「能力验证预通知」动作名内含
+    分支值「能力验证」，不构成限定）则不重复追加，保持幂等；固定缀尾
+    不破坏既有标题正文，下游无标题格式校验。
+    """
+    for proc in procedures:
+        givens = proc.get("givens") or []
+        br = []
+        for g in givens:
+            if not isinstance(g, dict) or g.get("given_type") != "branch":
+                continue
+            d = str(g.get("target") or "").split(".")[-1].strip()
+            v = (g.get("state") or "").strip()
+            if d and v:
+                br.append((d, v))
+        if not br:
+            continue
+        title = proc.get("title") or ""
+        if not title:
+            continue
+        action = str(proc.get("when", {}).get("action") or "").strip()
+        _ACTION_PH = "<<ZZBRACT>>"
+        work = title
+        if action and action in work:
+            work = work.replace(action, _ACTION_PH, 1)
+        missing = [(d, v) for d, v in br
+                   if f"{d}={v}" not in work and v not in work]
+        if not missing:
+            continue
+        qual = "；".join(f"{d}={v}" for d, v in missing)
+        proc["title"] = f"{title}（{qual}）"
+
+
 def _generate_titles(procedures: list[dict],
                      batch_size: int = 20,
                      max_concurrency: int = 3) -> list[dict]:
@@ -472,6 +540,8 @@ def _generate_titles(procedures: list[dict],
 
     if not generator.available:
         print("      [SKIP] Title generation: LLM_API_KEY not set")
+        _fix_doubled_terms(procedures)
+        _append_branch_qualifier(procedures)
         return procedures
 
     print(f"      [TITLE] Generating natural-language titles for {len(procedures)} procedures...")
@@ -547,6 +617,11 @@ def _generate_titles(procedures: list[dict],
 
     # Fix-7 兜底标题落地在 Fix-2 之后，分支值纠正对其同样生效（保持幂等）。
     _correct_branch_titles(procedures)
+
+    # 2026-12-15：词首叠字修正（缓存固化错字）+ 分支限定词织入（跨分支
+    # 同名用例可辨识性）。两函数均确定性、幂等，末位执行不回退 Fix-2。
+    _fix_doubled_terms(procedures)
+    _append_branch_qualifier(procedures)
 
     return procedures
 

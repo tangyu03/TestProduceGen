@@ -8,10 +8,17 @@
 两者并集构成矩阵。角色 ID 经 _context.roles 映射为角色名(与用例 actor 一致),
 消除"项目新增 vs 新增项目"这类手写矩阵的名称漂移。
 
-Type9(field_validation)特判——实体级,而非豁免：
-  Type9 的 action "提交含违规值的表单" 是脚手架动作,不是领域操作,action 子串
-  匹配对它天然失真(历史上 17/17 全报 no_permission,含 10 个正确 actor 的误报)。
-  Type9 真正的不变量是实体级的: actor 必须是该实体表单的授权操作者。校验用
+脚手架动作特判(ot=9 field_validation,2026-12-14 扩展至 ot=7/8)——实体级,而非豁免：
+  这些类型的 when.action 是生成模板脚手架,不是领域操作,action 子串匹配对它们
+  定义性失真:
+    ot=9 "提交含违规值的表单"(历史上 17/17 全报 no_permission,含 10 个正确
+         actor 的误报);
+    ot=7 "尝试执行从\"X\"到\"Y\"的操作"/"执行被禁操作：…"(INVALID/禁止探测,
+         期望结果就是拒绝——权限断言对探测串无意义);
+    ot=8 "按规则\"…\"执行操作"(规则服从探测,action 嵌规则正文非动词)。
+  PT017 复盘(2026-12-14): ot=7/8 有 actor 的 11 条全报 no_permission(pt15
+  同构,frozen 时代 actor 为空被跳过,v15 actor 回填后显形)。
+  真正的不变量是实体级的: actor 必须是该探测实体的授权操作者。校验用
   context/entity_operators.py 的 entity_operator_set()——与生成器共用同一份
   派生(single source of truth),因此校验器验证的正是生成器被要求产生的 actor。
 
@@ -87,6 +94,7 @@ def check(output: dict, spec: dict) -> CheckResult:
         return res
 
     empty_actor = unknown_actor = actor_mismatch = no_perm = 0
+    entity_operators = entity_operator_set(model)
 
     for p in get_procedures(output):
         when = p.get("when") or {}
@@ -113,18 +121,18 @@ def check(output: dict, spec: dict) -> CheckResult:
             continue
 
         # 3. 权限覆盖
-        if otype == 9:
-            # Type9: action 是脚手架("提交含违规值的表单"),非领域操作 → action
-            # 子串匹配失真。不变量为实体级: actor 必须在该实体表单的操作者集合中
+        if otype in (7, 8, 9):
+            # 脚手架动作(见模块 docstring): action 子串匹配定义性失真 →
+            # 不变量为实体级: actor 必须在该探测实体的操作者集合中
             # (与生成器共用 context/entity_operators 同一份派生,无豁免)。
             entity = (p.get("entity") or "").strip()
-            operators = entity_operator_set(model).get(entity, set())
+            operators = entity_operators.get(entity, set())
             if actor and actor not in SYSTEM_ACTORS and actor not in operators:
                 no_perm += 1
                 res.fail({"temp_id": p.get("temp_id"), "actor": actor,
                           "entity": entity,
-                          "reason": f"Type9 actor '{actor}' is not an operator of "
-                                    f"entity '{entity}' "
+                          "reason": f"ot={otype} scaffold-action actor '{actor}' is "
+                                    f"not an operator of entity '{entity}' "
                                     f"(operators: {sorted(operators)})"})
         elif actor in matrix:
             # 非 Type9: actor 对 when.action 在矩阵中应有权限(负向用例依据)

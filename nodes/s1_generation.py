@@ -1340,10 +1340,20 @@ def _resolve_phase_for_transition(entity: str, dimension: str, from_state: str,
                                   branch_value: str = "") -> dict:
     """Phase assignment for transition procedures.
 
-    Forward edges: phase = to_state's phase (entering a new stage).
-    Rollback edges: phase = from_state's phase (backward transition stays
-        at the stage where it was triggered, e.g. 评价确认中→评价中
-        happens at phase 5, not phase 4).
+    统一 max 锚（first-appearance 语义，第一性原理重构，plan
+    imperative-petting-dove）：转换执行相位 = max(fa[from], fa[to])——
+    单一规则吸收 is_rollback：
+      正向边 max=to 首现行（fa[to] ≥ fa[from]，与旧 to 态锚一致）；
+      真回退再入边（fa[from] > fa[to]）max=from 首现行（执行阶段=回退触发处，
+      e.g. 评价确认中→评价中 停留在评价确认阶段）；
+      词类 backward 但相位前进的边（报名待审核→报名退回，max(0,1)=1）不再被
+      from 态锚压平——这正是 B1 修复要掩盖的报名退回/报名成功错序的根因。
+    is_rollback 分类保留（方向元数据仍由调用方写入 traits），仅摘除其相位
+    锚定职责。
+
+    miss 判定沿 basis：真 miss 的特征是 basis 含 "fallback"（_resolve_phase
+    的各级兜底）或 phase=None（contextual）；命中（含 0）参与 max。两端皆
+    miss 时沿用 to 态查询的链式兜底结果。
 
     P0 fix: precondition-aware phase derivation.
     A procedure's phase should reflect the BUSINESS stage at which it
@@ -1351,21 +1361,36 @@ def _resolve_phase_for_transition(entity: str, dimension: str, from_state: str,
     bump phase to that later phase.  Only cross-entity references bump
     (same-entity state machine progress shouldn't bump).
     """
-    if is_rollback and from_state:
-        result = _resolve_phase(entity, dimension, from_state, state, branch_value=branch_value)
-        # miss 判定改 basis（2026-12-10）：旧守卫 phase > 0 把合法相位 0 当查询
-        # 失败回落 to-state——T-024(报名待审核→已撤销) from 态相位 0，回落到
-        # 被 S0 终端拉满的 已撤销 P5，撤销报名排到套件末尾。真 miss 的特征是
-        # basis 含 "fallback"（_resolve_phase 的各级兜底）或 phase=None
-        # （contextual）；命中（含 0）一律采用 from-state 锚。
-        _basis = str(result.get("basis") or "")
-        if result.get("phase") is not None and "fallback" not in _basis:
-            base_phase = result["phase"]
-            base_basis = _basis
+    def _endpoint_phase(st: str) -> int | None:
+        """端点 fa 查询；真 miss（contextual/fallback 兜底）返回 None 不参与 max。"""
+        if not st:
+            return None
+        r = _resolve_phase(entity, dimension, st, state, branch_value=branch_value)
+        if r.get("phase") is None:
+            return None
+        if "fallback" in str(r.get("basis") or ""):
+            return None
+        return int(r["phase"])
+
+    p_from = _endpoint_phase(from_state)
+    p_to = _endpoint_phase(to_state)
+    if p_from is not None and p_to is not None:
+        if p_from > p_to:
+            # from 首现行 > to 首现行：执行阶段锚定在 from 侧（真回退再入边）
+            r = _resolve_phase(entity, dimension, from_state, state,
+                               branch_value=branch_value)
+            base_phase, base_basis = p_from, f"max_fa.{r.get('basis')}"
         else:
-            result = _resolve_phase(entity, dimension, to_state, state, branch_value=branch_value)
-            base_phase = result.get("phase", 0)
-            base_basis = result.get("basis", "")
+            r = _resolve_phase(entity, dimension, to_state, state,
+                               branch_value=branch_value)
+            base_phase, base_basis = p_to, f"max_fa.{r.get('basis')}"
+    elif p_to is not None:
+        r = _resolve_phase(entity, dimension, to_state, state, branch_value=branch_value)
+        base_phase, base_basis = p_to, r.get("basis", "")
+    elif p_from is not None:
+        # 仅 from 命中（to 为动态 $ 目标/contextual）：执行相位=from 首现行
+        r = _resolve_phase(entity, dimension, from_state, state, branch_value=branch_value)
+        base_phase, base_basis = p_from, r.get("basis", "")
     else:
         result = _resolve_phase(entity, dimension, to_state, state, branch_value=branch_value)
         base_phase = result.get("phase", 0)
@@ -1736,13 +1761,15 @@ def _generate_type1(state: AgentState, indices: dict,
 
         for te in target_entities:
             # Base procedure
-            # BDD: rollback edges use from_state's phase, forward edges use to_state's
+            # 相位锚 = max(fa[from], fa[to])（统一 max 锚，见
+            # _resolve_phase_for_transition docstring）；is_rollback 仅保留
+            # 为方向元数据（traits/风险标注），不再参与相位锚定。
             to_traits = to.get("risk_traits", []) or to.get("traits", []) or []
             # direction 兜底（2026-12-10）：P2 derive_direction 已把权威拓扑方向
             # 落进 TO.direction（docstring 自述为 traits 关键字分类的治本替换），
             # 但 P1 traits 不总含 rollback（实测 9 条 backward TO 中 T-018/020/
-            # 064/065 无此 trait）——只认 traits 会漏判，漏判的后退边错锚 to-state
-            # （T-018/020 锚到 待核查 P3 而非触发点 已发样 P5）。
+            # 064/065 无此 trait）——只认 traits 会漏判。fa 语义下 direction
+            # 仍用于风险元数据与渲染层方向标注。
             is_rollback = "rollback" in to_traits or to.get("direction") == "backward"
             # P0 fix: pass preconditions so phase can be bumped to reflect
             # the latest business stage referenced by the procedure's
@@ -3009,6 +3036,13 @@ def _align_same_action_phases_post_s1(
                  组成员 tid，但相位派生自同一 dep_map 条目——以 phase_basis
                  的 dep_state_phase_map 锚定串或 restatement Given 认定）。
       不可触碰   主实体成员 proc（它们定义事实相位）与 phase_table。
+      只抬不降   v3（fa 语义聚类裁决）：对齐仅保留抬升职责——落后成员抬到
+                 目标相位；已高于目标的成员保持不动。fa 下成员相位是
+                 max(fa[from],fa[to]) 锚 + 前置/谓词/state_ref 合法抬升的
+                 事实值，降到组 min 既破坏 max 锚（实测 PROC-057/058
+                 T-042/T-043 测量审核分支 P3→P2 < max(2,3)，V08 blocker）
+                 也抹掉合法抬升（PROC-T1-15/16 P3→P1）。跨实体同动作共置
+                 的排序兜底由 B1 gen_seq tiebreak 承担。
     同步更新 dep_state_phase_map 中被对齐的 to 态条目，保持状态一致。
     Returns aligned proc count.
     """
@@ -3052,6 +3086,10 @@ def _align_same_action_phases_post_s1(
             s2 = p.setdefault('_S2_fields', {})
             old = s2.get('phase')
             if old == new_phase:
+                return
+            # 只抬不降（v3）：new < old 一律跳过——成员当前相位是 fa max 锚
+            # 与 raise-only 抬升链的事实值，降级即破坏（见 docstring）。
+            if old is not None and new_phase < old:
                 return
             s2['phase'] = new_phase
             s2['phase_name'] = f"P{new_phase}"

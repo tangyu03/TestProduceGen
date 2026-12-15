@@ -216,6 +216,111 @@ if fatal_precond:
     print(json.dumps(out, ensure_ascii=False, indent=2))
     sys.exit(2)  # C-08: fatal 路径必须非零退出（v2 排序修复附带修正：原为 0，fatal_error 无下游消费方，静默产出半截覆盖模型）
 
+# ============ Step 0.4: 状态别名归一化（解释层声明 → P2 入口统一应用）============
+# P1 add_state_alias 声明「alias 并入 canonical」（如 已发送→待确认）：转录层
+# 忠实照录文档原值（事件/转换/流程表按原文拆值），合并解释以声明表达。P2 在
+# 入口一次性归一化——states/inferred/terminal 清单、转换 frm/to、precond
+# state_ref、流程表 values、invalid_transitions 端点全部重映射；同签名转换
+# （entity/dimension/from/to/action/branch_values 全等）去重，别名改写者让位
+# 于原生 canonical 写法者，幸存者保持原位（不影响后续生成序）。op
+# linked_transitions 与 XC source/target_transition 经折叠表重映射。单一声明
+# 替代转录层散布改写：可审计、可回滚、再转录不丢（2026-12-15 用户裁决）。
+_alias_map = {}   # (entity, dimension) -> {alias: canonical}
+for _sa in (p1.get("state_and_flow", {}) or {}).get("state_aliases") or []:
+    _alias_map.setdefault((_sa["entity"], _sa["dimension"]), {})[_sa["alias"]] = _sa["canonical"]
+
+_alias_warnings = []
+_folded_trans = {}   # 被并入的转换 id -> 保留转换 id
+
+if _alias_map:
+    # 1) 状态清单重映射（states/inferred/terminal，归一后去重保序）
+    for _e in p1["domain_model"]["entities"]:
+        for _d in _e.get("state_dimensions", []):
+            _m2 = _alias_map.get((_e["id"], _d["dimension_name"]))
+            if not _m2:
+                continue
+            for _k in ("states", "inferred", "terminal"):
+                _lst = _d.get(_k)
+                if isinstance(_lst, list):
+                    _d[_k] = list(dict.fromkeys(
+                        _m2.get(s, s) for s in _lst if _m2.get(s, s) is not None))
+    # 2) 转换端点 + precond state_ref（标记别名改写者，供去重择留）
+    for _t in p1["state_and_flow"]["transitions"]:
+        _m2 = _alias_map.get((_t["entity"], _t["dimension"]))
+        _rewritten = False
+        if _m2:
+            if _t.get("from") in _m2:
+                _t["from"] = _m2[_t["from"]]
+                _rewritten = True
+            if _t.get("to") in _m2:
+                _t["to"] = _m2[_t["to"]]
+                _rewritten = True
+        for _pc in _t.get("preconditions", []):
+            _r = _pc.get("ref")
+            if isinstance(_r, dict) and _r.get("state") is not None:
+                _rm = _alias_map.get((_r.get("entity"), _r.get("dimension")))
+                if _rm and _r["state"] in _rm:
+                    _r["state"] = _rm[_r["state"]]
+        _t["_alias_rewritten"] = _rewritten
+    # 3) 流程表 values 重映射（同格斜杠对归一后去重保序）
+    for _ft in p1["state_and_flow"].get("flow_tables", []):
+        for _r in _ft.get("rows", []):
+            for _k, _vs in (_r.get("values") or {}).items():
+                _ent, _, _dim = _k.partition(".")
+                _m2 = _alias_map.get((_ent, _dim))
+                if _m2 and any(v in _m2 for v in _vs):
+                    _r["values"][_k] = list(dict.fromkeys(
+                        _m2.get(v, v) for v in _vs))
+    # 4) 同签名转换去重（位置保持：幸存者留在自身原位）
+    _p1_trans = p1["state_and_flow"]["transitions"]
+    _groups = {}
+    for _t in _p1_trans:
+        _key = (_t["entity"], _t["dimension"], _t.get("from"), _t.get("to"),
+                _t.get("action"), tuple(_t.get("branch_values") or []))
+        _groups.setdefault(_key, []).append(_t)
+    _drop_ids = set()
+    for _key, _ts in _groups.items():
+        if len(_ts) == 1:
+            continue
+        _ranked = sorted(_ts, key=lambda x: x.get("_alias_rewritten", False))
+        for _x in _ranked[1:]:
+            _folded_trans[_x["id"]] = _ranked[0]["id"]
+            _drop_ids.add(_x["id"])
+        if not _ranked[0].get("_alias_rewritten") and \
+                any(not x.get("_alias_rewritten") for x in _ranked[1:]):
+            _alias_warnings.append(
+                {"category": "state_alias",
+                 "desc": f"{_key[0]}.{_key[1]} {_key[2]}→{_key[3]} {_key[4]!r}: "
+                         f"非别名改写的同签名转换多条（{_ranked[0]['id']} 等），"
+                         f"已去重——请核对转录是否重复立条"})
+    p1["state_and_flow"]["transitions"] = [
+        t for t in _p1_trans if t["id"] not in _drop_ids]
+    for _t in p1["state_and_flow"]["transitions"]:
+        _t.pop("_alias_rewritten", None)
+    # 5) 引用重映射：op linked_transitions / XC source/target_transition
+    for _e in p1["domain_model"]["entities"]:
+        for _o in _e.get("operations", []):
+            _lt = _o.get("linked_transitions")
+            if _lt:
+                _o["linked_transitions"] = list(dict.fromkeys(
+                    _folded_trans.get(x, x) for x in _lt))
+    for _xc in p1["constraints"]["cross_entity"]:
+        for _k in ("source_transition", "target_transition"):
+            if _xc.get(_k) in _folded_trans:
+                _xc[_k] = _folded_trans[_xc[_k]]
+    for _it in p1["constraints"].get("invalid_transitions", []):
+        _m2 = _alias_map.get((_it.get("entity"), _it.get("dimension")))
+        if _m2:
+            for _k in ("from", "to"):
+                if _it.get(_k) in _m2:
+                    _it[_k] = _m2[_it[_k]]
+    for (_ent, _dim), _m2 in _alias_map.items():
+        for _a, _c in _m2.items():
+            _alias_warnings.append(
+                {"category": "state_alias",
+                 "desc": f"{_ent}.{_dim}: 状态别名 {_a!r} → {_c!r}（P1 声明，"
+                         f"P2 入口归一化；同签名转换去重 {len(_drop_ids)} 条）"})
+
 # Build state_info index (Step 0.2)
 state_lookup = {}  # entity_id -> {dimension -> set(states)}
 state_to_entities = {}  # state_value -> set((entity_id, dimension))
@@ -273,6 +378,7 @@ p1_bd = p1["_meta"]["branch_dimensions"]
 # Judgments & warnings
 judgments = []
 warnings = []
+warnings.extend(_alias_warnings)   # Step 0.4 状态别名归一化报告
 
 def add_judgment(category, desc):
     judgments.append({"category": category, "desc": desc})
@@ -2767,335 +2873,228 @@ for e in p1["domain_model"]["entities"]:
 
 # ============ Step 6: phase_mapping derivation ============
 # For each (entity, dimension) in state_info, derive a phase_mapping
-# {state_name: int_phase} by BFS over forward transition edges.
+# {state_name: int_phase} by first-appearance semantics over P1 flow_tables.
 #
-# This uses the TO.direction field (derived in Step 2 via derive_direction)
-# instead of hardcoded keyword tables. direction ∈ {forward, backward,
-# lateral, resume}:
-#   - forward: contributes to phase progression (BFS +1)
-#   - backward: target inherits source's phase (lateral-like, but going back)
-#   - lateral: target inherits source's phase (side-state like 暂停)
-#   - resume: completely ignored (target already has phase from forward edges)
+# 第一性原理重构（plan imperative-petting-dove，已裁决）：相位系统此前把两个
+# 不同问题混在一套推导里——状态「首次出现」在流程表哪一行（状态的事实相位）
+# 与转换「在哪个阶段执行」（动作的触发行）。旧实现（前向边最长路 BFS +
+# lateral 继承 + 终端拉满）是生命周期推导的产物而非文档事实，在报名退回等
+# 同格斜杠对上三者互相打架。新语义：
+#   状态相位 = 该值首次出现行在其维度取值行序列中的秩（first=0）；
+#   转换执行相位 = max(fa[from], fa[to])——单一规则吸收 is_rollback，
+#   由 S1 承载（_resolve_phase_for_transition），此处只产状态相位。
 #
-# This is the ROOT-CAUSE replacement for the old _ROLLBACK_ACTION_KEYWORDS /
-# _ROLLBACK_NOTE_KEYWORDS / _RESUME_ACTION_KEYWORDS tables. No business
-# keywords are hardcoded — all edge classification comes from the
-# structured `direction` field derived in Step 2.
+# 行事实单一事实源 = P1 state_and_flow.flow_tables（add_flow_table 逐格转录，
+# C33 对账）。缺 flow_tables 即硬错误——不静默回退 BFS，杜绝旧语义复活。
 
-def _is_forward_transition(t: dict) -> bool:
-    """Classify a transition as forward (advances phase) or not.
-
-    Uses TO.direction (derived in Step 2 from P1 traits + state_order).
-    No keyword matching.
-    """
-    direction = t.get("direction", "forward")
-    return direction == "forward"
-
-
-def _is_resume_transition(t: dict) -> bool:
-    """Resume transitions (重启/解锁) go from a side-state back to the main
-    chain. Identified by TO.direction == 'resume', not by keywords.
-    """
-    return t.get("direction") == "resume"
-
-
-def _derive_phase_mapping_for_dim(entity_id: str, dim_name: str,
-                                   states: list, initial: str,
-                                   terminals: list,
-                                   only_branch: str = "") -> dict:
-    # only_branch（branch_values 生命周期归属改造）：非空时仅纳入
-    # 共享转换（无 branch_values 归属）∪ 归属含 only_branch 的转换，
-    # 由此每个分支值得到自己的 lifecycle 子图与相位链。
-    """BFS over forward edges to derive {state: phase}.
-
-    Returns a dict mapping each state in `states` to an int phase.
-    Terminal states are all pinned to max_phase (computed from non-terminals).
-
-    Lateral/side-effect states (e.g. 暂停 entered via lateral edge from
-    待评审/评审中/已完成) are pinned to their source state's phase, NOT 0.
-    This matches case_spec.phase_mapping.reference where 暂停=3 (same as
-    评审中, its highest source).
-    """
-    if not states:
-        return {}
-
-    # Build forward-edge adjacency and lateral-edge list from P1 transitions.
-    # Edge classification uses TO.direction (derived in Step 2 from P1 traits
-    # + state_order), NOT hardcoded keywords.
-    forward_adj = defaultdict(set)  # from_state -> {to_state, ...}
-    lateral_sources = defaultdict(list)  # to_state -> [from_state, ...] (lateral/backward entries)
-    initial_targets = set()
-
-    for t in p1.get("state_and_flow", {}).get("transitions", []):
-        if t.get("entity") != entity_id or t.get("dimension") != dim_name:
+def _col_rows_for(key: str, flow_tables: list, branch: str = "") -> list:
+    """维度列 key 在（指定分支的）流程表中的取值行序列 [(row_no, [values])],
+    按行序排列。branch 为空时取第一张含该列的表（主分支）。"""
+    for ft in flow_tables or []:
+        if branch and ft.get("branch", "") != branch:
             continue
-        # per-branch 子图过滤（branch_values 改造）：共享 ∪ 归属含 only_branch。
-        # 创建转换种子同样被过滤——每条分支以自己的入口转换落点为链 initial
-        # （如测量审核链 报名中=0、待开始=1，能力验证链 待开始=0、报名中=1），
-        # 平行生命周期的次序冲突在链内不再出现。
-        if only_branch:
-            t_bv = t.get("branch_values") or []
-            if t_bv and only_branch not in t_bv:
+        rows = []
+        for r in ft.get("rows") or []:
+            vs = (r.get("values") or {}).get(key) or []
+            if vs:
+                rows.append((r.get("row"), list(vs)))
+        if branch or rows:
+            # 指定分支：只看该分支的表（可能为空）；全局：第一张含列的表
+            return rows
+    return []
+
+
+def _derive_first_appearance_mapping(entity_id: str, dim_name: str,
+                                     states: list, initial: str,
+                                     flow_tables: list, transitions: list,
+                                     branch: str = "") -> tuple:
+    """first-appearance 相位推导。返回 (phase_map, basis)。
+
+    语义（plan imperative-petting-dove 已裁决）：
+    - 表维（本分支流程表含该维度列）：fa = 该列取值首次出现行在「本维度
+      取值行序列」中的秩（0 基）；同行多值共享秩（同格斜杠对共置）。
+    - 叙述维（全部流程表均无列）：fa = 动作步骤序——初态=0；状态由
+      (entity,dim,action) 产出，同动作产出的多值共享同一秩（同动作共置，
+      如 T-066/067 实验室审核→启用/退回修改）；按 P1 tid 序首现定秩。
+    - 表维缺口（声明/被引用但本分支表未载）：appendage 追加——秩接续表证
+      max，按首次生产转换（tid 序）排列，同动作分组；无生产者孤值排在其
+      后按声明序各占一秩。terminal 不拉满（已撤销=P0 属合法终态）。
+    分支表缺列但他分支有列 → 回退全局 map（C33 ③ 已告警，转录缺口人工裁决）。
+    basis 记录推导依据（dim_kind/追加/孤值清单），供 V08 独立复核与聚类裁决。
+    """
+    key = f"{entity_id}.{dim_name}"
+    declared = list(states or [])
+    declared_set = set(declared)
+    col_rows = _col_rows_for(key, flow_tables, branch)
+    basis = {"semantic": "first_appearance", "branch": branch or None,
+             "appendage_states": [], "orphan_states": []}
+
+    if not col_rows:
+        has_col_elsewhere = bool(_col_rows_for(key, flow_tables, ""))
+        if has_col_elsewhere and branch:
+            # 分支表缺列（转录缺口）：回退全局 map，basis 标记
+            gmap, gbasis = _derive_first_appearance_mapping(
+                entity_id, dim_name, states, initial, flow_tables,
+                transitions, branch="")
+            gbasis = dict(gbasis)
+            gbasis["dim_kind"] = "table_fallback_global"
+            gbasis["fallback_reason"] = f"分支[{branch}]表缺 {key} 列"
+            return gmap, gbasis
+        # 叙述维：动作步骤 fa（初态=0，同动作共置，tid 序首现）
+        basis["dim_kind"] = "narrative"
+        fa = {}
+        if initial and initial in declared_set:
+            fa[initial] = 0
+        act_rank = {}
+        next_rank = 1
+        for t in transitions:
+            if t.get("entity") != entity_id or t.get("dimension") != dim_name:
                 continue
-        # Derive direction for this P1 transition (same logic as Step 2)
-        direction = derive_direction(t)
-        # Skip resume transitions entirely (target already phased)
-        if direction == "resume":
-            continue
-        f = t.get("from")
-        to = t.get("to")
-        if not isinstance(to, str) or not to:
-            continue
-        if f is None or f == "(初始)":
-            initial_targets.add(to)
-            continue
-        if not isinstance(f, str) or not f:
-            continue
-        if f == to:
-            continue
-        # Classify by direction: forward → BFS graph; backward/lateral → lateral_sources
-        if direction == "forward":
-            forward_adj[f].add(to)
-        else:
-            # backward or lateral: target inherits source's phase
-            lateral_sources[to].append(f)
+            to = t.get("to")
+            if not isinstance(to, str) or to not in declared_set or to in fa:
+                continue
+            act = t.get("action") or ""
+            if act not in act_rank:
+                act_rank[act] = next_rank
+                next_rank += 1
+            fa[to] = act_rank[act]
+        # 孤值（无生产者）：max+1，声明序
+        orphans = [s for s in declared if s not in fa]
+        rank = (max(fa.values()) + 1) if fa else 0
+        for s in orphans:
+            fa[s] = rank
+            rank += 1
+        basis["orphan_states"] = orphans
+        return fa, basis
 
-    # Seed: declared initial state (always phase 0) + creation targets
-    phase_map = {}
-    queue = deque()
-    if initial and initial in states:
-        phase_map[initial] = 0
-        queue.append(initial)
-    for tgt in sorted(initial_targets):  # set 迭代序非确定 → BFS 种子序需确定
-        if tgt in states and tgt not in phase_map:
-            phase_map[tgt] = 0
-            queue.append(tgt)
-
-    if not queue and states:
-        phase_map[states[0]] = 0
-        queue.append(states[0])
-
-    # BFS: forward edges increment phase (longest-path semantics).
-    # Use max (not min) because case_spec.phase_mapping.reference uses the
-    # longest forward chain (e.g. 已完成=4 via 评审中→已完成, not =3 via
-    # 待评审→已完成). This satisfies V08's "forward transition must increase
-    # phase" rule for ALL forward edges, including skip-transitions.
-    #
-    # ⚠️ 环检测 ⚠️
-    # 如果 P1 的 direction 判错（把 backward 边标成 forward），forward_adj
-    # 里会出现环（如 已选入→待评审→评审中→待归档→已选入）。longest-path
-    # Bellman-Ford 在环上不收敛，每轮 +1 直到 max_iter，导致 phase 爆炸到
-    # 88-110（用户实测过）。
-    #
-    # 修复：在 BFS 前检测 forward_adj 是否有环。有环时：
-    # 1. 记 warning（说明 P1 direction 有误，需人工复核）
-    # 2. 用 states 列表顺序作为 fallback phase_mapping（不依赖 direction）
-    # 这保证了即使 P1 direction 全错，phase_mapping 也不会爆炸。
-
-    # ── 环检测 ──
-    _has_cycle = False
-    try:
-        import networkx as nx
-        G_forward = nx.DiGraph()
-        for src, targets in forward_adj.items():
-            for tgt in sorted(targets):
-                G_forward.add_edge(src, tgt)
-        _has_cycle = not nx.is_directed_acyclic_graph(G_forward)
-    except ImportError:
-        # networkx 不可用时用简易 DFS 环检测
-        WHITE, GRAY, BLACK = 0, 1, 2
-        color = {s: WHITE for s in states}
-        def _dfs_cycle(node):
-            color[node] = GRAY
-            for nxt in sorted(forward_adj.get(node, ())):
-                if nxt not in color:
-                    continue
-                if color[nxt] == GRAY:
-                    return True
-                if color[nxt] == WHITE and _dfs_cycle(nxt):
-                    return True
-            color[node] = BLACK
-            return False
-        for s in states:
-            if color.get(s) == WHITE:
-                if _dfs_cycle(s):
-                    _has_cycle = True
-                    break
-
-    if _has_cycle:
-        add_warning(
-            "phase_mapping cycle detected",
-            f"{entity_id}.{dim_name}: forward_adj 有环（P1 direction 可能有误，"
-            f"backward 边被标成 forward），降级用 states 列表顺序作为 phase_mapping"
-        )
-        # Fallback: 用 states 列表顺序（index 作为 phase）
-        # terminal_states pin 到 max
-        phase_map = {s: i for i, s in enumerate(states)}
-        term_set = {s for s in (terminals or []) if s in states}
-        if term_set:
-            non_term_phases = [p for s, p in phase_map.items() if s not in term_set]
-            if non_term_phases:
-                terminal_phase = max(non_term_phases) + 1
+    # 表维：first-appearance 秩（同行多值共享秩）
+    basis["dim_kind"] = "table"
+    undeclared_values = []
+    row_vals = {}  # state -> 首现行序（col_rows 下标）
+    for i, (_row_no, vs) in enumerate(col_rows):
+        for v in vs:
+            if v in declared_set:
+                if v not in row_vals:
+                    row_vals[v] = i
             else:
-                terminal_phase = max(phase_map.values()) if phase_map else 0
-            for s in sorted(term_set):  # 等值赋值，但 phase_map 插入序随迭代序漂移
-                phase_map[s] = terminal_phase
-        # Force-pin initial
-        if initial and initial in states:
-            phase_map[initial] = 0
-        return phase_map
+                undeclared_values.append(v)
+    # 秩压缩：取值行序 → 0 基连续秩（首取值行=0）
+    fa = {}
+    used_rows = sorted(set(row_vals.values()))
+    row_rank = {ri: rk for rk, ri in enumerate(used_rows)}
+    for s, ri in row_vals.items():
+        fa[s] = row_rank[ri]
+    if undeclared_values:
+        basis["undeclared_table_values"] = sorted(set(undeclared_values))
+        add_warning(
+            "flow_table_undeclared_value",
+            f"{key}: 流程表列含未声明值 {basis['undeclared_table_values']}"
+            f"（声明清单与转录不一致，未入 phase_mapping）")
 
-    # 无环时正常跑 longest-path Bellman-Ford
-    changed = True
-    max_iter = len(states) * 2 + 10
-    iters = 0
-    while changed and iters < max_iter:
-        changed = False
-        iters += 1
-        for src, targets in forward_adj.items():
-            src_phase = phase_map.get(src)
-            if src_phase is None:
+    # appendage 追加：声明但表未载的状态——按首次生产转换（tid 序）排列，
+    # 同动作分组共享秩；无生产者孤值排其后按声明序
+    appendages = [s for s in declared if s not in fa]
+    if appendages:
+        first_prod = {}
+        for i, t in enumerate(transitions):
+            if t.get("entity") != entity_id or t.get("dimension") != dim_name:
                 continue
-            for tgt in sorted(targets):
-                cand = src_phase + 1
-                if tgt in states and phase_map.get(tgt, -1) < cand:
-                    phase_map[tgt] = cand
-                    changed = True
-
-    # Lateral states: pin to max phase of their lateral sources.
-    # BUT only for states that were NOT reached by a forward edge — forward
-    # edges are authoritative for phase progression; lateral edges only
-    # provide a fallback phase for states with no forward inbound edge.
-    # (e.g. 暂停 has no forward inbound edge, only lateral from 待评审/评审中/
-    # 已完成, so it takes max(source phases). But 已选入 has a forward edge
-    # from 待选入, so it KEEPS its forward phase and ignores the lateral
-    # edge from 待归档.)
-    forward_reached = set()
-    for src, targets in forward_adj.items():
-        for tgt in sorted(targets):
-            forward_reached.add(tgt)
-
-    changed = True
-    max_iter = len(states) * 2 + 10
-    iters = 0
-    while changed and iters < max_iter:
-        changed = False
-        iters += 1
-        for to_state, sources in lateral_sources.items():
-            if to_state not in states:
-                continue
-            # Skip states that have a forward inbound edge — their phase
-            # is already correctly set by forward BFS above.
-            if to_state in forward_reached:
-                continue
-            src_phases = [phase_map.get(s, 0) for s in sources if s in phase_map]
-            if src_phases:
-                target_phase = max(src_phases)
-                if phase_map.get(to_state, -1) != target_phase:
-                    phase_map[to_state] = target_phase
-                    changed = True
-
-    # Backfill unreachable states to 0
-    for s in states:
-        if s not in phase_map:
-            phase_map[s] = 0
-
-    # Force-pin declared initial state to phase 0.
-    # The initial state may have inbound lateral/backward edges (e.g.
-    # 待选入 ← 已选入 via 选出, 待选入 ← 待归档 via 归档不合格). These lateral
-    # sources would inflate the initial state's phase via the lateral
-    # fixpoint above. But the initial state MUST be P0 — it's the entry
-    # of the entire state machine. Override any lateral-inherited phase.
-    if initial and initial in states:
-        phase_map[initial] = 0
-
-    # Pin terminals to the same max phase
-    term_set = {s for s in (terminals or []) if s in states}
-    if term_set:
-        non_terminal_phases = [p for s, p in phase_map.items() if s not in term_set]
-        if non_terminal_phases:
-            terminal_phase = max(non_terminal_phases) + 1
-        else:
-            terminal_phase = max(phase_map.values()) if phase_map else 0
-        for s in sorted(term_set):  # 同上：插入序确定化
-            phase_map[s] = terminal_phase
-
-    return phase_map
+            to = t.get("to")
+            if isinstance(to, str) and to in declared_set and \
+                    to not in fa and to not in first_prod:
+                first_prod[to] = (i, t.get("action") or "")
+        _NO_PROD = (10 ** 9, "")
+        ordered = sorted(appendages,
+                         key=lambda s: (first_prod.get(s, _NO_PROD)[0],
+                                        declared.index(s)))
+        max_rank = max(fa.values(), default=-1)
+        rank = max_rank + 1
+        act_rank = {}
+        for s in ordered:
+            act = first_prod.get(s, _NO_PROD)[1]
+            if act:
+                if act not in act_rank:
+                    act_rank[act] = rank
+                    rank += 1
+                fa[s] = act_rank[act]
+                basis["appendage_states"].append(s)
+            else:
+                fa[s] = rank
+                rank += 1
+                basis["orphan_states"].append(s)
+    return fa, basis
 
 
-# Apply phase_mapping derivation to every (entity, dim) in state_info
+# Apply fa derivation to every (entity, dim) in state_info
+p1_flow_tables = (p1.get("state_and_flow", {}) or {}).get("flow_tables") or []
+p1_transitions = (p1.get("state_and_flow", {}) or {}).get("transitions") or []
+if p1_transitions and not p1_flow_tables:
+    raise SystemExit(
+        "P2 硬错误: P1 输出缺 state_and_flow.flow_tables（有 %d 条转换）。"
+        "first-appearance 相位推导以流程表行事实为单一事实源，缺表不得静默"
+        "回退旧 BFS 语义——请用 add_flow_table 逐格转录文档流程表后重新"
+        "生成 P1（C33 前置校验应已拦截）。" % len(p1_transitions))
+
 _phase_mapping_count = 0
 for entity_id, ent_info in state_info.items():
     for dim_info in ent_info.get("dimensions", []):
-        pm = _derive_phase_mapping_for_dim(
+        pm, pm_basis = _derive_first_appearance_mapping(
             entity_id,
             dim_info["dimension_name"],
             dim_info.get("states", []),
             dim_info.get("initial", ""),
-            dim_info.get("terminal", []),
+            p1_flow_tables,
+            p1_transitions,
         )
         if pm:
             dim_info["phase_mapping"] = pm
+            dim_info["phase_mapping_basis"] = pm_basis
             _phase_mapping_count += 1
             add_judgment(
-                "phase_mapping_derived",
-                f"{entity_id}.{dim_info['dimension_name']}: derived {len(pm)} phases, "
-                f"terminals pinned to {max(pm.values()) if pm else 0}"
+                "phase_mapping_first_appearance",
+                f"{entity_id}.{dim_info['dimension_name']}: fa {len(pm)} 值"
+                f"（{pm_basis.get('dim_kind')}，追加"
+                f" {pm_basis.get('appendage_states') or '无'}，孤值"
+                f" {pm_basis.get('orphan_states') or '无'}）"
             )
 
-# ---- per-branch phase_mapping（branch_values 生命周期归属改造）----
-# 生命周期型分支维度判据：branches[].target_transition 全部指向 frm=None
-# 创建转换（每条分支有自己的生命周期入口）。运行时选择型（审核通过/退回等）
-# 的 target 指向共用转换或为回填偏差，不建 per-branch 链。
-p1_trans_by_id = {t["id"]: t for t in p1.get("state_and_flow", {}).get("transitions", [])}
-_lifecycle_bds = []
-for bd in p1_bd:
-    branches = bd.get("branches") or []
-    tgt_ids = [br.get("target_transition") for br in branches if br.get("target_transition")]
-    if not tgt_ids:
-        continue
-    if all(
-        tid in p1_trans_by_id and p1_trans_by_id[tid].get("from") is None
-        for tid in tgt_ids
-    ):
-        _lifecycle_bds.append(bd)
-
+# ---- per-branch phase_mapping（first-appearance 表维分行推导）----
+# 凡在某张流程表出现为列的状态维度，均按各分支自己的表推导 fa
+# （分支表序=P1 flow_tables 登记序，首表=主分支）。叙述维无表列，fa 与
+# 分支无关，不建 by_branch；结果型分支值（通过/退回修改）不是流程分支，
+# 其归属转换在 S1/S0 回退全局 map。
 _by_branch_count = 0
-for bd in _lifecycle_bds:
-    _ent = bd.get("entity", "")
-    _ent_info = state_info.get(_ent)
-    if not _ent_info:
-        continue
-    # 注意：bd["dimension"] 是分支维度名（如"项目类型"），不是状态维度名。
-    # 相位宿主 = 该实体的状态维度（如"项目状态"）；对该实体的全部状态维度
-    # 建 per-branch 链（lifecycle bd 的实体仅主实体级，维度数≤2，开销可忽略）。
-    for _dim_info in _ent_info.get("dimensions", []):
-        _dim = _dim_info.get("dimension_name", "")
+_flow_branches = [ft.get("branch", "") for ft in p1_flow_tables
+                  if ft.get("branch", "") and ft.get("branch", "") != "default"]
+for entity_id, ent_info in state_info.items():
+    for dim_info in ent_info.get("dimensions", []):
+        key = f"{entity_id}.{dim_info['dimension_name']}"
+        if not _col_rows_for(key, p1_flow_tables, ""):
+            continue  # 叙述维：fa 与分支无关
         by_branch = {}
-        for br in bd.get("branches") or []:
-            b = br.get("value", "")
-            if not b:
-                continue
-            # 分支链 initial = 该分支入口创建转换的落点（如 T-040 → 报名中）
-            tgt_to = (p1_trans_by_id.get(br.get("target_transition", "")) or {}).get("to", "")
-            pm_b = _derive_phase_mapping_for_dim(
-                _ent,
-                _dim,
-                _dim_info.get("states", []),
-                tgt_to or _dim_info.get("initial", ""),
-                _dim_info.get("terminal", []),
-                only_branch=b,
+        by_branch_basis = {}
+        for b in _flow_branches:
+            pm_b, basis_b = _derive_first_appearance_mapping(
+                entity_id,
+                dim_info["dimension_name"],
+                dim_info.get("states", []),
+                dim_info.get("initial", ""),
+                p1_flow_tables,
+                p1_transitions,
+                branch=b,
             )
             if pm_b:
                 by_branch[b] = pm_b
+                by_branch_basis[b] = basis_b
         if by_branch:
-            _dim_info["phase_mapping_by_branch"] = by_branch
+            dim_info["phase_mapping_by_branch"] = by_branch
+            dim_info["phase_mapping_by_branch_basis"] = by_branch_basis
             _by_branch_count += 1
             add_judgment(
-                "phase_mapping_by_branch",
-                f"{_ent}.{_dim}: per-branch lifecycle phases for {sorted(by_branch)}; "
+                "phase_mapping_by_branch_first_appearance",
+                f"{key}: fa per-branch {list(by_branch)}; "
                 + "; ".join(
-                    f"{b} initial={min(v, key=v.get)}" for b, v in by_branch.items() if v
+                    f"{b}[{v.get('dim_kind')}]" for b, v in by_branch_basis.items()
                 )
             )
 
@@ -3284,6 +3283,8 @@ _context = {
     "roles": p1["domain_model"]["roles"],
     "entity_details": [
         {"id": e["id"], "name": e["name"], "type": e.get("type", ""), "desc": e.get("desc", ""),
+         # tags 透传 —— S3 前置实体带（foundation）据此识别基础数据实体
+         "tags": list(e.get("tags") or []),
          # 属性及其约束 desc 透传 —— V04 校验器据此推导系统维护字段
          # (单一真相源在 P1 数据层,非 case_spec 手写清单)
          "attributes": [{"name": a.get("name", ""), "desc": a.get("desc", ""),
@@ -3296,6 +3297,12 @@ _context = {
     # 权限矩阵,不再依赖 case_spec 手写矩阵。P1 未声明时为空 list。
     "permissions": (p1.get("_context") or {}).get("permissions", []),
     "xc_to_br_mapping": xc_to_br_mapping,
+    # 流程表行事实透传（first-appearance 相位的单一事实源）：V08 独立复算
+    # oracle 的输入——不 import P2 函数，从这份行事实自行重推 fa 对照模型 map
+    "flow_tables": p1_flow_tables,
+    # 状态别名声明透传（已应用于上文全部行事实/转换/状态清单）：解释层裁决
+    # 的审计记录——下游与 oracle 看到的都是归一化后的世界
+    "state_aliases": (p1.get("state_and_flow", {}) or {}).get("state_aliases") or [],
     "judgments": judgments,
     "warnings": warnings,
     "snapshot": snapshot,

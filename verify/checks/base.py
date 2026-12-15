@@ -61,7 +61,7 @@ class CheckResult:
             "V05": "维度组合检查通过：实例化前 dimension_constraints 可达性剪枝无冲突",
             "V06": "时间控制检查通过：超时事件均声明了 mechanism",
             "V07": "角色权限检查通过：when.actor 均在 role_permissions.matrix 内",
-            "V08": "相位一致性检查通过：终态=最大相位、forward 迁移相位递增、状态未坍缩",
+            "V08": "相位一致性检查通过：phase_mapping 与逐分支映射均等于流程表 fa 复算 oracle、转换执行相位 ≥ max(fa[from],fa[to]) 锚、Type1 post_state 非空",
             "V09": "去重检查通过：无重复 (givens,when,thens) 合并、单例实体未复制",
             "V10": "覆盖矩阵检查通过：每个模型化义务（T-*/EO-*/RO-BR-*/IT）均有 source_ids/embedded_brs 用例引用，状态机状态全覆盖",
             "V11": "聚合门禁镜像检查通过：所有 composition 父容器阶段转换的目标态相位 ≥ 子记录同动作转换的 from 态相位，无跨主体里程碑倒挂",

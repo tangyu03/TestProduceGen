@@ -1,0 +1,18 @@
+{
+  "_meta": {
+    "version": "19.2",
+    "generated_at": "2026-12-14T14:07:29+08:00",
+    "source": "CASC-STEC-PT017能力验证软件需求规格说明.md",
+    "has_critical_ambiguity": true,
+    "ambiguity_list": [
+      {
+        "amb_id": "AMB-VAL-001",
+        "severity": "critical",
+        "concept": "C33",
+        "description": "流程表: 有状态转换但 add_flow_table 零调用。修法：从文档流程表逐行转录登记（add_flow_table(branch, rows, source_ref)；values 只记该行新出现取值）；first-appearance 相位推导以行事实为单一事实源，缺表 P2 将硬错误",
+        "assumption": "",
+        "suggestion": ""
+      }
+    ]
+  }
+}

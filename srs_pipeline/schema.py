@@ -245,6 +245,29 @@ OBJECT_SCHEMA: dict[str, list[Field]] = {
         Field("note", "note", LLM,
               desc="跨实体关联须点名目标实体（C30 warn）；引用进参数、注释进 note"),
     ],
+    "flow_table": [
+        Field("branch", "branch", LLM, required=True,
+              desc="分支值名（与 branch_dimension 值对齐，C33 校验）；非分支文档传 'default'"),
+        Field("source_ref", "source_ref", LLM, required=True, desc="流程表出处章节（如 §19.1）"),
+        Field("rows", "rows", LLM, required=True,
+              desc="嵌套 [{row:int 行号, actions:[动作名], values:{'E-XX.维度':[该行新出现取值]}, note?}]；"
+                   "values 只记该行新出现的取值（to 态+初态出生行），from 态不重复记；"
+                   "推断动作放 actions 并在 note 注明依据。行事实=first-appearance 相位推导"
+                   "的单一事实源（C33 对账，P2 fa 推导消费）"),
+    ],
+    "state_alias": [
+        Field("entity", "entity", LLM, required=True,
+              desc="实体 id（E-XXX，须已登记；C34 校验维度归属）"),
+        Field("dimension", "dimension", LLM, required=True,
+              desc="该实体上的维度名（C34 校验存在）"),
+        Field("alias", "alias", LLM, required=True,
+              desc="被并入的状态值（文档原值，须在该维度 states 清单内——转录忠实）"),
+        Field("canonical", "canonical", LLM, required=True,
+              desc="并入目标（保留的状态值，须在该维度 states 清单内）"),
+        Field("source_ref", "source_ref", LLM,
+              desc="合并解释的文档出处（如「§19.1/§19.2 流程表同格；§20.5 枚举」）"),
+        Field("note", "note", LLM, desc="裁决依据注记"),
+    ],
 }
 
 # 对象级加工（非字段改写，整条增删/合并）。反向校验脚本据此核对插桩。

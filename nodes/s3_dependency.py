@@ -236,6 +236,74 @@ def _branch_compatible(a: set, b: set) -> bool:
     return bool(a & b)
 
 
+def _to_branch_pairs(to: dict | None) -> dict:
+    """TO 的 (分支维度 → 值集) 归属，与 _to_branch_values 同一优先级、
+    但维度感知——跨维度门禁需要区分 项目类型 与 报名审核结果 等正交
+    分支维度（扁平集会把 {通过} vs {能力验证} 误判为冲突）。"""
+    if not isinstance(to, dict):
+        return {}
+    pairs: dict = {}
+    declared = [str(bv) for bv in (to.get("branch_values") or []) if bv]
+    declared += [str(bv) for bv in (to.get("_synth_branch_values") or []) if bv]
+    if declared:
+        dim = ((to.get("note") or {}).get("branch_dimension") or "").strip()
+        if not dim:
+            dim = _dim_of_target(
+                ((to.get("_synth_branch_givens") or [{}])[0].get("target") or ""))
+        if dim:
+            pairs.setdefault(dim, set()).update(declared)
+        else:
+            pairs.setdefault("", set()).update(declared)
+        return {d: vs for d, vs in pairs.items() if vs}
+    if _P2_SPLIT_SUFFIX_RE.search(str(to.get("id", ""))):
+        for bp in (to.get("branch_path") or []):
+            if isinstance(bp, dict) and bp.get("dimension") and bp.get("value"):
+                pairs.setdefault(str(bp["dimension"]), set()).add(str(bp["value"]))
+    return {d: vs for d, vs in pairs.items() if vs}
+
+
+def _dim_of_target(target: str) -> str:
+    return target.rsplit(".", 1)[1].strip() if "." in target else ""
+
+
+def _proc_branch_pairs(proc: dict, to_by_id: dict) -> dict:
+    """proc 的 TO 派生 (维度 → 值集) 归属 = source_ids 解析并集。"""
+    pairs: dict = {}
+    for sid in proc.get("source_ids", []) or []:
+        to = to_by_id.get(sid)
+        if to is None:
+            continue
+        for d, vs in _to_branch_pairs(to).items():
+            pairs.setdefault(d, set()).update(vs)
+    return pairs
+
+
+def _own_branch_pairs(proc: dict) -> dict:
+    """proc 自身 branch givens 声明的 (维度 → 值集)，slash 双值逐值展开。
+
+    与 TO 派生归属的区别：这是用例显式宣称的读法——S2 分支拆分变体携带
+    单值 given，此处即其有效归属；未拆分的用例无 branch given 时空 dict
+    （回退 TO 派生，语义不变）。"""
+    pairs: dict = {}
+    for g in (proc.get("givens") or []):
+        if g.get("given_type") == "branch" and g.get("state"):
+            dim = _dim_of_target(g.get("target", "") or "")
+            if dim:
+                pairs.setdefault(dim, set()).update(
+                    v for v in str(g["state"]).split("/") if v)
+    return pairs
+
+
+def _pairs_conflict(a: dict, b: dict) -> bool:
+    """两个 (维度 → 值集) 归属是否冲突：仅同维度双非空须相交；
+    单方声明的维度不约束对方（维度内互斥，跨维度正交）。"""
+    for d in set(a) & set(b):
+        va, vb = a[d], b[d]
+        if va and vb and not (va & vb):
+            return True
+    return False
+
+
 def _composition_parents(cm: dict) -> dict:
     """entity → composition parent（同对多声明取 confidence 最高者）。"""
     ctx = cm.get('_context', {}) or {}
@@ -260,6 +328,7 @@ def _bind_container_creation_edges(
     warnings: list,
     proc_bvs: dict | None = None,
     state_pos: dict | None = None,
+    proc_eff_pairs: dict | None = None,
 ) -> int:
     """B2 v2: composition P→C ⇒ C 侧无 P 依赖的 proc 补指向 P 创建 proc 的硬依赖。
 
@@ -371,40 +440,40 @@ def _bind_container_creation_edges(
                 # → min-sort_key 兜底（cands[0]=最早创建），恢复 v1 语义
                 # 「首个项目在报名记录前」（Issue 1 修复，报名记录维度 proc
                 # 不属任一 项目状态 分支，必须仍排在项目创建之后）。
-                child_bvs = (proc_bvs or {}).get(pid, set())
+                child_pairs = (proc_eff_pairs or {}).get(pid, {})
                 compat = [c for c in cands
-                          if _branch_compatible(
-                              child_bvs, (proc_bvs or {}).get(c, set()))]
+                          if not _pairs_conflict(
+                              child_pairs, (proc_eff_pairs or {}).get(c, {}))]
                 if len(compat) == 1:
                     p_creation = compat[0]
                     warnings.append(
                         f"S3.B2 分支消歧: {pid} ← {p_creation} "
-                        f"(子归属 {sorted(child_bvs) or '共享'}，组合 {parent_ent}→{child_ent})")
-                elif len(compat) > 1 and child_bvs:
+                        f"(子归属 {child_pairs or '共享'}，组合 {parent_ent}→{child_ent})")
+                elif len(compat) > 1 and child_pairs:
                     # C8: 多兼容候选且子 proc 有分支归属 → 优先分支专用候选
                     # （非共享∅），取 sort_key 最小者（compat 保序 = cands 排序）。
                     # v13 评审根因：测量审核子用例（T-041/042/043/066）错挂
                     # 共享的能力验证计划发布 PROC-010，应挂测量审核受理报名
                     # PROC-031。
                     dedicated = [c for c in compat
-                                 if (proc_bvs or {}).get(c, set())]
+                                 if (proc_eff_pairs or {}).get(c, {})]
                     if dedicated:
                         # E1：分支专用候选仍可多个（跨维度）→ 主维度优先
                         p_creation = _prefer_primary(dedicated, parent_ent)[0]
                         warnings.append(
                             f"S3.B2 分支专用优先: {pid} ← {p_creation} "
-                            f"(子归属 {sorted(child_bvs)}，组合 {parent_ent}→{child_ent})")
+                            f"(子归属 {child_pairs}，组合 {parent_ent}→{child_ent})")
                     else:
                         p_creation = _prefer_primary(cands, parent_ent)[0]
                         warnings.append(
                             f"S3.B2 兜底(无专用): {pid} ← {p_creation} "
-                            f"(子归属 {sorted(child_bvs)} 多兼容全共享，组合 {parent_ent}→{child_ent})")
+                            f"(子归属 {child_pairs} 多兼容全共享，组合 {parent_ent}→{child_ent})")
                 else:
                     p_creation = _prefer_primary(cands, parent_ent)[0]
                     if not compat:
                         warnings.append(
                             f"S3.B2 兜底(零兼容): {pid} ← {p_creation} "
-                            f"(子归属 {sorted(child_bvs)} 无创建候选，组合 {parent_ent}→{child_ent})")
+                            f"(子归属 {child_pairs} 无创建候选，组合 {parent_ent}→{child_ent})")
             else:
                 p_creation = cands[0]
             # 逐边防环：若 p_creation 已（传递）依赖 pid，则加边成环 → 跳过
@@ -465,6 +534,9 @@ def _co_locate_same_action_groups(
 
     def _entity_of(mid: str) -> str:
         return procedures[pos_of[mid]].get('entity', '')
+
+    def _gen_seq_of(mid: str) -> int:
+        return procedures[pos_of[mid]].get('gen_seq', 0)
 
     def _ancestor_of(a: str, b: str) -> bool:
         """True if composition chain from a reaches b（b 是 a 的组合祖先）。"""
@@ -542,7 +614,16 @@ def _co_locate_same_action_groups(
             anc = sum(
                 1 for other in block if other != mid and _ancestor_of(_entity_of(other), ent))
             is_primary = 0 if (primary and ent == primary) else 1
-            return (-anc, is_primary, pos_of[mid])
+            # 组内等类成员的次序用 P1 抽取序（gen_seq）裁决，而非拓扑现位。
+            # 动机（2026-12-14 评审 PROC-041/042）：同一动作的分支落点对共享
+            # 同一 from 态，S1 相位锚却分道——回退边锚 from 态相位、正向边锚
+            # to 态相位（报名审核行：退回锚报名待审核=P0，成功锚报名成功=P1，
+            # 拓扑因此把退回排在成功之前）。而套件全局终 tiebreak（S2 sort_key
+            # 末位 gen_seq）在相位不打架的同类场景（结果报告回收行）本来就
+            # 给出 主路径(已提交,gen28) < 回退(退回修改,gen30) 的序。组内跟随
+            # gen_seq = 跟随 P1 对该动作各落点的叙事序，与全局 tiebreak 一致；
+            # gen_seq 等值（不应发生）时退回现位保持稳定。
+            return (-anc, is_primary, _gen_seq_of(mid), pos_of[mid])
 
         desired = sorted(block, key=_rank)
         cur_order = list(block)
@@ -603,6 +684,21 @@ def s3_dependency_node(state: AgentState) -> dict:
     proc_bvs: dict[str, set] = {
         p["temp_id"]: _proc_branch_values(p, to_by_id) for p in procedures
     }
+    # 维度感知归属（2026-12-14 裁决，PROC-063 次序依赖复盘）：跨分支门禁的
+    # 有效归属 = 用例自身 branch givens（S2 分支拆分变体携带单值 given，
+    # 双分支 TO 的单值读法由此生效）优先，自身无声明回退 TO 派生。
+    # _state_pos_for 仍用扁平 proc_bvs（保守 blast radius，不动）。
+    proc_pairs: dict[str, dict] = {
+        p["temp_id"]: _proc_branch_pairs(p, to_by_id) for p in procedures
+    }
+    proc_own_pairs: dict[str, dict] = {
+        p["temp_id"]: _own_branch_pairs(p) for p in procedures
+    }
+    # 有效归属 = 自身声明优先，TO 派生兜底（J3 互斥门禁统一口径）。
+    proc_eff_pairs: dict[str, dict] = {
+        tid: (proc_own_pairs.get(tid) or proc_pairs.get(tid, {}))
+        for tid in proc_pairs
+    }
     branch_pos: dict[str, dict] = {}
     for _bv, _dep_map in (state.get("dep_state_phase_map_by_branch") or {}).items():
         merged = {k: dict(v) for k, v in state_pos.items()}
@@ -626,9 +722,14 @@ def s3_dependency_node(state: AgentState) -> dict:
         return state_pos
 
     def _cross_branch(src_id: str, cand_id: str, origin: str) -> bool:
-        """True = 跨分支候选（不连边）；按 origin 计数供审计。"""
-        if _branch_compatible(proc_bvs.get(src_id, set()),
-                              proc_bvs.get(cand_id, set())):
+        """True = 跨分支候选（不连边）；按 origin 计数供审计。
+
+        有效归属 = 自身 branch givens（维度感知）优先，无声明回退 TO 派生
+        （原扁平语义的维度化）。维度内互斥、跨维度正交：{报名审核结果:通过}
+        与 {项目类型:测量审核} 不冲突，{项目类型:能力验证} 与
+        {项目类型:测量审核} 冲突；空归属仍通配。"""
+        if not _pairs_conflict(proc_eff_pairs.get(src_id, {}),
+                               proc_eff_pairs.get(cand_id, {})):
             return False
         branch_skip_stats[origin] = branch_skip_stats.get(origin, 0) + 1
         return True
@@ -673,6 +774,7 @@ def s3_dependency_node(state: AgentState) -> dict:
                            cross_branch=_cross_branch,
                            state_pos_for=_state_pos_for,
                            proc_bvs=proc_bvs,
+                           proc_eff_pairs=proc_eff_pairs,
                            warnings=warnings)
 
     # ── Strong dependencies ──
@@ -757,9 +859,9 @@ def s3_dependency_node(state: AgentState) -> dict:
                             # 状态链（平行生命周期共用词汇表，状态相等 ≠ 同
                             # 生命周期前驱，如测量审核 T-040 产出的报名中不是
                             # 能力验证 T-002 的前驱）。
-                            if not _branch_compatible(
-                                    proc_bvs.get(proc["temp_id"], set()),
-                                    proc_bvs.get(prev_id, set())):
+                            if _pairs_conflict(
+                                    proc_eff_pairs.get(proc["temp_id"], {}),
+                                    proc_eff_pairs.get(prev_id, {})):
                                 branch_skip_stats["chain_ordering"] = \
                                     branch_skip_stats.get("chain_ordering", 0) + 1
                                 break  # 跨分支不连边（等价 case d，不透明）
@@ -968,8 +1070,11 @@ def s3_dependency_node(state: AgentState) -> dict:
     # ── 2026-09 排序修复 B2：容器创建边（组合关系 → 创建序硬约束）──
     # 在全部依赖机制之后、break_cycles 之前运行；逐边防环，绝不产生新环。
     # v3: 传入 proc_bvs，多创建候选按生命周期归属消歧。
+    # v4（2026-12-14 裁决）: 消歧改用维度感知有效归属（自身 branch given
+    # 优先）——S2 分支拆分变体的容器边由此各归各支（094←015 而非错挂 006）。
     _bind_container_creation_edges(procedures, proc_by_id, cm, warnings,
-                                   proc_bvs=proc_bvs, state_pos=state_pos)
+                                   proc_bvs=proc_bvs, state_pos=state_pos,
+                                   proc_eff_pairs=proc_eff_pairs)
 
     # ── Fix F（v13 评审二①）：同动作兄弟依赖继承 ──
     # 同 (action, entity) 组内，无任何状态前置的创建 proc（一动作多状态面
@@ -1014,8 +1119,8 @@ def s3_dependency_node(state: AgentState) -> dict:
                         continue
                     if dp_proc.get("risk_trait") == "audit_rejection":
                         continue
-                    if not _branch_compatible(proc_bvs.get(rp.get("temp_id", ""), set()),
-                                              proc_bvs.get(did, set())):
+                    if _pairs_conflict(proc_eff_pairs.get(rp.get("temp_id", ""), {}),
+                                       proc_eff_pairs.get(did, {})):
                         continue
                     rdeps.add(did)
                     rs3.setdefault("dep_origins", {})[did] = "same_action_sibling"
@@ -1025,6 +1130,43 @@ def s3_dependency_node(state: AgentState) -> dict:
                 warnings.append(
                     f"S3.F 同动作兄弟继承: {rp.get('temp_id')} ← {sorted(inherited)} "
                     f"(组 {act}@{ent})")
+
+    # ── 前置实体带（2026-12-15 用户裁决：实验室/标准库是前置，不该散在主流程中段）──
+    # 基础数据实体（builder tags=["foundation"]）的生命周期梯是实体局部的，其局部
+    # 相位 1/2 与主流程全局相位数值不可比——原排序让前置用例散进主流程相位带
+    # （PROC-021..026/051/052）。按文档组织（§20.4 系统管理独立于 §19 项目流，
+    # E-LAB desc 自声明「审核通过方可用于项目报名」），其生命周期用例整带前置到
+    # phase 0：实体内梯序仍由依赖边经 Kahn 保证，带内 ent_rank/dim_sort/gen_seq 决序。
+    _foundation_ents = set()
+    for ed in (cm.get("_context", {}).get("entity_details") or []):
+        if "foundation" in (ed.get("tags") or []):
+            # procedures 实体字段可能是 E-code（builder 声明）或中文名（展示段），
+            # 两种表示都收进比对集
+            if ed.get("name"):
+                _foundation_ents.add(ed["name"])
+            if ed.get("id"):
+                _foundation_ents.add(ed["id"])
+    if _foundation_ents:
+        for proc in procedures:
+            if proc.get("entity") not in _foundation_ents:
+                continue
+            if not (proc.get("dimension") or "").strip():
+                continue  # 辅助/CRUD 用例走数据段/尾部锚，不动
+            s2f = proc.setdefault("_S2_fields", {})
+            if str(s2f.get("phase_basis", "")).startswith("data_section_defer"):
+                continue
+            if s2f.get("phase", 0) == 0:
+                continue
+            s2f["phase"] = 0
+            s2f["phase_name"] = "P0"
+            s2f["phase_basis"] = (
+                f"{s2f.get('phase_basis', '')}; foundation_band: "
+                f"{proc['entity']} 为基础数据实体，生命周期整带前置（2026-12-15 用户裁决）")
+            sk = s2f.get("sort_key")
+            if isinstance(sk, list) and sk:
+                sk[0] = 0
+        warnings.append(
+            f"S3.foundation_band: {sorted(_foundation_ents)} 生命周期用例整带前置到 phase 0")
 
     # ── Cycle detection & breaking via graph_algo ──
     procedures, cycle_warnings = break_cycles(procedures)
@@ -1303,6 +1445,7 @@ def _apply_temporal_guards(
     cross_branch=None,
     state_pos_for=None,
     proc_bvs: dict | None = None,
+    proc_eff_pairs: dict | None = None,
     warnings: list | None = None,
 ):
     """I23: Apply business temporal guard rules as implicit strong dependencies.
@@ -1431,6 +1574,20 @@ def _apply_temporal_guards(
                 if len(_rs_dims) == 1:
                     t_dim = _rs_dims[0]
             bucket = proc_by_entity.get(t_entity, [])
+            # 跨面回退的孤儿面判定：本 given 的 (目标实体,目标维度) 面上是否
+            # 存在 post_state 转换生产者。then 级初始态声明（创建案的「初始为
+            # 待发样」）不算——那是出生即有，不是转换链上的生产者。孤儿面是
+            # 记录级推断转换的特征（T-048 由聚合级发放行推导，本面无转换链）。
+            _face_post_producer = False
+            for _fo in bucket:
+                _fp = _fo.get("post_state", "") or ""
+                if _fo.get("temp_id") == proc["temp_id"] or "→" not in _fp:
+                    continue
+                _fpre, _fval = _fp.split("→", 1)
+                if (_fpre.strip() == f"{t_entity}.{t_dim}"
+                        and _fval.strip() == from_state):
+                    _face_post_producer = True
+                    break
             # Collect all candidate predecessors for this from_state
             # v29 #26i: deduplicate by (other_from, other_to) — multiple
             # branch variants of the same transition (e.g. T-PROJ-007a×10)
@@ -1570,15 +1727,39 @@ def _apply_temporal_guards(
                     _prunable_tids.append(tid)
                 else:
                     _keeper_tids.append(tid)
-            if _keeper_tids and _prunable_tids:
-                # 有根/前向候选可直接提供目标态 → 回归环候选剪除
-                for tid in _keeper_tids:
-                    guard1_deps.add(tid)
-                    _record(tid, "guard1_state_pred")
-            else:
-                for _, _, tid in candidates_for_state:
-                    guard1_deps.add(tid)
-                    _record(tid, "guard1_state_pred")
+            # J3 精化（2026-12-15 用户裁决：拆分只按真分歧，共享操作分支中性）：
+            # 真通配依赖（自身无 branch given、TO 派生亦空 = 分支中性共享操作）
+            # 面对互斥分支的多路由生产者时只挂一条主路由——合取两条互斥分支链
+            # 不可执行（PROC-063 病灶）。主路由取最根生产者（phase_diff 最大
+            # = 目标状态最早建立；并列取 gen_seq/temp_id 序），并保留与其
+            # 兼容的其余候选（非通配依赖门禁已在 _cross_branch 各自剪枝）。
+            _survivors = (_keeper_tids
+                          if (_keeper_tids and _prunable_tids)
+                          else [tid for _, _, tid in candidates_for_state])
+            _wildcard = not proc_eff_pairs.get(proc["temp_id"])
+            if (_wildcard and len(_survivors) > 1
+                    and any(_pairs_conflict(proc_eff_pairs.get(a, {}),
+                                            proc_eff_pairs.get(b, {}))
+                            for i, a in enumerate(_survivors)
+                            for b in _survivors[i + 1:])):
+                _primary = min(candidates_for_state,
+                               key=lambda c: (-c[0], c[1], c[2]))[2]
+                if _primary not in _survivors:
+                    _primary = _survivors[0]
+                _survivors = ([_primary]
+                              + [t for t in _survivors
+                                 if t != _primary
+                                 and not _pairs_conflict(
+                                     proc_eff_pairs.get(_primary, {}),
+                                     proc_eff_pairs.get(t, {}))])
+                if warnings is not None:
+                    warnings.append(
+                        f"S3.guard1 通配单路由: {proc['temp_id']} "
+                        f"互斥多路由 → 主路由 {_primary}"
+                        f"（保留 {len(_survivors)} 条）")
+            for tid in _survivors:
+                guard1_deps.add(tid)
+                _record(tid, "guard1_state_pred")
             # Fix G（v13 评审三）：前置状态的 post 生产者全被跨分支门禁剔除
             # （测量审核侧 021/022/067/078/079 的 未发送 生产者 008 属能力
             # 验证分支）→ 回退扫描 then 级初始化声明生产者（031 的
@@ -1590,6 +1771,63 @@ def _apply_temporal_guards(
                         my_phase=my_phase, self_id=proc["temp_id"]):
                     guard1_deps.add(tid)
                     _record(tid, "then_init_state_pred")
+
+            # ── 跨面生产者回退（2026-12-14 评审 PROC-032）─────────────────
+            # 面级 given 在自己的 (实体,维度) 面上没有任何 post_state 转换
+            # 生产者（只有创建初始态声明）时，该面从转换链视角是孤儿面——
+            # 记录级推断转换（如 T-048 报名记录样品状态 待发样→待收样 由聚合
+            # 级「样品发放」行推导）的前置状态实际由同一业务动作的聚合面转换
+            # 建立（样品核查 待核查→待发样）。此时按「同状态值 + 跨面 + 分支
+            # 兼容」回扫全局转换生产者，直连为状态前驱，使记录面效果不先于
+            # 聚合面因果。
+            # 防值词碰撞回流（C6.1/PROC-096 教训）的三重约束：
+            #   1. 仅面级 given（t_dim 非空）且目标实体在案集中真实存在
+            #      （bucket 非空）——目标实体本身不存在（如「项目」）属数据
+            #      异常，不猜；
+            #   2. 仅 TRANSITION 生产者（业务转换），CRUD/辅助 proc 不作跨面
+            #      前驱；rejection 变体与回退边照常剔除；
+            #   3. 分支门禁 cross_branch 照常生效（测量审核侧 066 不会误连
+            #      能力验证侧的 054）。
+            # 全局相位单调性门禁在此刻意豁免，且不抬升本面相位（C7 教训：
+            # 全局相位被跨实体提升污染过——记录面阶梯位与聚合面执行相位分属
+            # 两把尺，跨面因果表达不了也不该改写相位）；执行先后交给 S3 拓扑
+            # （guard1 依赖保护通道，不被断环剪除）。
+            if t_dim and bucket and not _face_post_producer:
+                _xf_candidates: list[tuple[int, int, str]] = []
+                for _xo in procedures:
+                    if _xo["temp_id"] == proc["temp_id"]:
+                        continue
+                    if _xo.get("risk_trait") == "audit_rejection":
+                        continue
+                    if _xo.get("obligation_type") != ObligationType.TRANSITION:
+                        continue
+                    _xp = _xo.get("post_state", "") or ""
+                    if "→" not in _xp:
+                        continue
+                    _xpre, _xval = _xp.split("→", 1)
+                    if _xval.strip() != from_state:
+                        continue
+                    if _xpre.strip() == f"{t_entity}.{t_dim}":
+                        continue  # 同面生产者缺失才走到这里，防御性跳过
+                    if cross_branch and cross_branch(
+                            proc["temp_id"], _xo["temp_id"], "guard1_state_pred"):
+                        continue
+                    if _proc_is_back_edge(
+                            _xo,
+                            state_pos_for(_xo) if state_pos_for else state_pos):
+                        continue
+                    _xf_candidates.append((
+                        _xo.get("_S2_fields", {}).get("phase", 0),
+                        _xo.get("gen_seq", 0), _xo["temp_id"]))
+                _xf_candidates.sort()
+                if _xf_candidates and warnings is not None:
+                    warnings.append(
+                        f"S3.guard1 跨面生产者回退: {proc['temp_id']} given "
+                        f"{t_entity}.{t_dim}={from_state} ← "
+                        f"{[tid for _, _, tid in _xf_candidates]}")
+                for _, _, _xtid in _xf_candidates:
+                    guard1_deps.add(_xtid)
+                    _record(_xtid, "guard1_state_pred")
 
         # Guard 2: Constraint gate (Type4a) before Type1
         if proc.get("obligation_type") == ObligationType.TRANSITION:

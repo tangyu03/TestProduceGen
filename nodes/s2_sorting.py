@@ -9,6 +9,7 @@ after the complete dependency graph is known. The sort_key computed here
 serves as the tiebreaker within topological levels during final ordering.
 """
 import copy
+import json
 from typing import Any
 from context.domain_precondition import base_data_entity_ids, object_existence
 from models.state import AgentState
@@ -53,6 +54,224 @@ def _entity_order_rank(cm: dict, topology_levels: dict, dependency_depth: dict) 
         if ed.get("name"):
             rank[ed["name"]] = rank.get(ed.get("id"), 900)
     return rank
+
+
+def _branch_split_expansion(procedures: list, cm: dict) -> tuple[list, list]:
+    """J3 互斥·生命周期分支拆分（2026-12-14 用户裁决，PROC-063 次序依赖复盘）。
+
+    病灶：依赖链混合互斥分支——S3 的跨分支门禁只在「双方都有生命周期归属」
+    时生效，三类用例因此把给定状态的互斥分支生产者全部收成合取依赖：
+      ① EO 来源用例（无 TO 源）归属 ∅ → 通配，吸收全部分支生产者
+        （PROC-063: 能力验证容器 + 两侧受理生产者，任何单一项目类型都走不通）；
+      ② 双分支 TO 的用例只渲染首值 branch given（_extract_branch_givens
+        seen_dims 去重），TO 归属却是双值 → 外分支生产者漏入（PROC-069）；
+      ③ S1-b 合成的 slash 双值 given（能力验证/测量审核）同理。
+
+    根修（与 T-021/T-030 分支变体同规）：有效生命周期归属在同一分支维度上
+    跨 ≥2 个值的用例，按分支值拆成变体——每变体携带单值 branch given，
+    S3 门禁（配合 _own_branch_pairs 有效归属）据此自然剪出单分支自洽依赖
+    链，双分支 TO 的两支读法也各自获得覆盖。
+
+    归属来源三级（全部数据驱动，无硬编码维度/值）：
+      1. 用例自身 branch given ∪ source_ids→TO 归属（branch_path /
+         branch_values+note.branch_dimension / _synth_branch_givens）——
+         并集而非替代：双分支 TO 的首值渲染用例（②）靠 TO 侧补全才会拆分；
+      2. 前级皆空（EO 通配）→ 给定状态的用例级生产者（post_state 匹配，
+         维度感知）自身 branch given 归属的并集；
+      3. 仍空 → 不拆（真无分支语义）。
+
+    拆分值序 = branch_dimensions 元数据 values 序。变体过滤 thens：携带
+    其它分支值括注（（测量审核）等）的 then 从本变体剔除。
+    """
+    ctx = (cm or {}).get("_context", {}) or {}
+    bds = [bd for bd in (ctx.get("branch_dimensions") or []) if bd.get("dimension")]
+    bd_values = {bd["dimension"]: [str(v) for v in (bd.get("values") or []) if v]
+                 for bd in bds}
+    bd_owner = {bd["dimension"]: (bd.get("entity") or "") for bd in bds}
+    details = ctx.get("entity_details", []) or []
+    id2name = {ed.get("id"): ed.get("name") for ed in details
+               if ed.get("id") and ed.get("name")}
+    name2id = {v: k for k, v in id2name.items()}
+    to_by_id = {t.get("id"): t for t in (cm or {}).get("transition_obligations", [])
+                if t.get("id")}
+    proc_by_id = {p.get("temp_id", ""): p for p in procedures}
+
+    def _canon(ent: str) -> str:
+        """实体段归一（管线内 E-id 与中文名并存，统一到 E-id 再比对）。"""
+        return ent if ent in id2name else name2id.get(ent, ent)
+
+    def _dim_of(target: str) -> str:
+        return target.rsplit(".", 1)[1].strip() if "." in target else ""
+
+    def _to_pairs(t: dict) -> dict:
+        """TO 的 (维度 → 分支值集) 归属，与 S3 _to_branch_pairs 同一优先级
+        （branch_values/_synth 显式声明优先，branch_path 兜底）。"""
+        pairs: dict = {}
+        declared = [str(v) for v in (t.get("branch_values") or []) if v]
+        declared += [str(v) for v in (t.get("_synth_branch_values") or []) if v]
+        if declared:
+            dim = ((t.get("note") or {}).get("branch_dimension") or "").strip()
+            if not dim:
+                tgt = ((t.get("_synth_branch_givens") or [{}])[0].get("target") or "")
+                dim = tgt.rsplit(".", 1)[1].strip() if "." in tgt else ""
+            pairs.setdefault(dim, set()).update(declared)
+            return {d: vs for d, vs in pairs.items() if vs}
+        for bp in (t.get("branch_path") or []):
+            if isinstance(bp, dict) and bp.get("dimension") and bp.get("value"):
+                pairs.setdefault(str(bp["dimension"]), set()).add(str(bp["value"]))
+        return {d: vs for d, vs in pairs.items() if vs}
+
+    def _own_pairs(p: dict) -> dict:
+        """用例自身 branch givens 的 (维度 → 值集)，slash 双值逐值展开。"""
+        pairs: dict = {}
+        for g in (p.get("givens") or []):
+            if g.get("given_type") != "branch" or not g.get("state"):
+                continue
+            dim = _dim_of(g.get("target", "") or "")
+            if dim:
+                pairs.setdefault(dim, set()).update(
+                    v for v in str(g["state"]).split("/") if v)
+        return pairs
+
+    def _proc_pairs(p: dict) -> dict:
+        """source_ids → TO 归属并集（维度感知）。"""
+        pairs: dict = {}
+        for sid in (p.get("source_ids") or []):
+            t = to_by_id.get(sid)
+            if t is None:
+                continue
+            for d, vs in _to_pairs(t).items():
+                pairs.setdefault(d, set()).update(vs)
+        return pairs
+
+    # 用例级生产者索引：(实体E-id, 维度, 状态) -> [temp_id]，来自 post_state
+    producers: dict = {}
+    for p in procedures:
+        post = p.get("post_state", "") or ""
+        if "→" not in post:
+            continue
+        pre, val = post.split("→", 1)
+        if "." in pre:
+            ent, dim = pre.rsplit(".", 1)
+        else:
+            ent, dim = pre, ""
+        producers.setdefault(
+            (_canon(ent.strip()), dim.strip(), val.strip()), []
+        ).append(p["temp_id"])
+
+    def _producer_pairs(p: dict) -> dict:
+        """给定状态的用例级生产者归属：每个状态 given 收其生产者 own_pairs
+        并集；多个 given 之间按维度相交（无归属生产者不收窄）。"""
+        merged: dict = {}
+        for g in (p.get("givens") or []):
+            if g.get("given_type") == "branch" or not g.get("state"):
+                continue
+            tgt = (g.get("target", "") or "").strip()
+            if "." in tgt:
+                ent, dim = tgt.rsplit(".", 1)
+            else:
+                ent, dim = tgt, ""
+            ent, dim = _canon(ent.strip()), dim.strip()
+            cand_pids = producers.get((ent, dim, str(g["state"]).strip()), [])
+            if not cand_pids and not dim:
+                # 无维度目标：该实体该状态的唯一维度才可消歧
+                dims = {d for (e, d, s) in producers
+                        if e == ent and s == str(g["state"]).strip()}
+                if len(dims) == 1:
+                    cand_pids = producers.get((ent, next(iter(dims)),
+                                               str(g["state"]).strip()), [])
+            scope: dict = {}
+            for pid in cand_pids:
+                q = proc_by_id.get(pid)
+                if q is None or q is p:
+                    continue
+                for d, vs in _own_pairs(q).items():
+                    scope.setdefault(d, set()).update(vs)
+            for d, vs in scope.items():
+                if d in merged:
+                    merged[d] &= vs
+                else:
+                    merged[d] = set(vs)
+        return {d: vs for d, vs in merged.items() if vs}
+
+    def _has_divergence_marker(p: dict) -> bool:
+        """用例 thens 是否携带分支值括注（如「（测量审核）」）。只有断言
+        本身按分支分化时，生产者推导的归属才是真分歧；共享操作（CRUD/
+        规则/字段校验）无标记即分支中性，不拆——2026-12-15 用户裁决
+        「拆分只按真正的分歧分值拆」（PROC-063 病灶复盘）。"""
+        text = json.dumps(p.get("thens") or [], ensure_ascii=False)
+        for vals in bd_values.values():
+            for v in vals:
+                if f"（{v}）" in text or f"({v})" in text:
+                    return True
+        return False
+
+    out_remove: list = []
+    out_add: list = []
+    warnings_out: list = []
+    for p in list(procedures):
+        if p.get("risk_trait") == "audit_rejection":
+            continue
+        scope = _own_pairs(p)
+        to_pairs = _proc_pairs(p)
+        for d, vs in to_pairs.items():
+            scope.setdefault(d, set()).update(vs)
+        if not scope:
+            scope = _producer_pairs(p)
+            if scope and not _has_divergence_marker(p):
+                # 生产者推导归属仅在 thens 携带分支值括注（真分歧）时成立；
+                # 共享操作不因「给定状态有两分支生产者」而拆。
+                scope = {}
+        # 拆分维度：已声明分支维度且值跨 ≥2；多个候选取元数据声明序首个
+        cand_dims = [d for d in bd_values if len(scope.get(d, set())) >= 2]
+        if not cand_dims:
+            continue
+        dim = min(cand_dims, key=lambda d: list(bd_values).index(d))
+        vals = [v for v in bd_values[dim] if v in scope[dim]]
+        extra = sorted(scope[dim] - set(vals))
+        vals = vals + extra
+        if len(vals) < 2:
+            continue
+        owner = bd_owner.get(dim) or p.get("entity", "")
+        others = [w for w in vals]
+        for v in vals:
+            clone = copy.deepcopy(p)
+            clone["temp_id"] = f"{p['temp_id']}-{v}"
+            givens = clone.setdefault("givens", [])
+            tgt_given = next((g for g in givens
+                              if g.get("given_type") == "branch"
+                              and _dim_of(g.get("target", "") or "") == dim), None)
+            if tgt_given is not None:
+                tgt_given["state"] = v
+                tgt_given["description"] = f"分支条件: {dim}={v}"
+            else:
+                givens.append({
+                    "target": f"{owner}.{dim}", "state": v,
+                    "description": f"分支条件: {dim}={v}",
+                    "given_type": "branch",
+                })
+            # thens：剔除携带其它分支值括注的 then（本变体不走那条路）
+            drop = [w for w in others if w != v]
+            if (clone.get("thens") or []) and drop:
+                kept = []
+                for th in clone["thens"]:
+                    txt = json.dumps(th, ensure_ascii=False)
+                    if any((f"（{w}）" in txt) or (f"({w})" in txt) for w in drop):
+                        continue
+                    kept.append(th)
+                clone["thens"] = kept
+            out_add.append(clone)
+        out_remove.append(p["temp_id"])
+        src = "own/TO" if _own_pairs(p) or to_pairs else "生产者推导"
+        warnings_out.append(
+            f"S2.分支拆分: {p['temp_id']} {dim} 值域 {'/'.join(vals)}"
+            f" → 拆 {len(vals)} 变体（归属来源：{src}）")
+
+    if out_remove:
+        remove_set = set(out_remove)
+        procedures = [p for p in procedures if p["temp_id"] not in remove_set]
+        procedures.extend(out_add)
+    return procedures, warnings_out
 
 
 def s2_sorting_node(state: AgentState) -> dict:
@@ -141,6 +360,13 @@ def s2_sorting_node(state: AgentState) -> dict:
     if procs_to_remove:
         procedures = [p for p in procedures if p["temp_id"] not in procs_to_remove]
         procedures.extend(procs_to_add)
+
+    # ── J3 互斥·生命周期分支拆分 ──
+    # 有效归属跨 ≥2 分支维度值的用例按值拆变体（单分支自洽依赖链），
+    # 在 contextual 展开之后、finalise/sort_key 之前，使变体走同一终态化。
+    procedures, split_warnings = _branch_split_expansion(
+        procedures, state.get("coverage_model", {}))
+    warnings.extend(split_warnings)
 
     # ── Finalise S2 fields and compute sort_key ──
     # Compute entity_entry_phase: the minimum phase across all states
@@ -308,13 +534,18 @@ def s2_sorting_node(state: AgentState) -> dict:
         # Replaces topology_level + entity_entry_phase + entity-string keys.
         ent_rank = entity_order_rank.get(proc_entity, 900)
 
-        # Dimension: empty dimension (T6 invalid / T7 rule / T9 field-validation)
-        # sorts AFTER all real dimensions within the same entity+phase
-        # (sentinel 10**9 > \u4efb\u4f55\u7ef4\u5ea6\u7ec4\u6392\u540d). Real dimensions sort by
-        # dim_flow_rank (\u7ef4\u5ea6\u4e1a\u52a1\u5e8f, \u89c1\u4e0a) \u2014 \u540c\u5b9e\u4f53\u5185\u7ef4\u5ea6\u5148\u540e\u8ddf\u968f\u6587\u6863\u53d9\u4e8b\u5e8f.
+        # Dimension: real dimensions sort by dim_flow_rank (\u7ef4\u5ea6\u4e1a\u52a1\u5e8f, \u89c1\u4e0a)
+        # \u2014 \u540c\u5b9e\u4f53\u5185\u7ef4\u5ea6\u5148\u540e\u8ddf\u968f\u6587\u6863\u53d9\u4e8b\u5e8f.
+        # \u65e0\u7ef4\u5ea6\u8f85\u52a9\u7528\u4f8b\uff08T6 invalid / T7 rule / T9 field-validation\uff09\u6ca1\u6709
+        # \u72b6\u6001\u9636\u68af\u951a\uff0c\u552f\u4e00\u7684\u53d9\u4e8b\u951a\u662f\u5b83\u7684\u4f9d\u8d56\u94fe\uff1asentinel 0 \u8ba9\u5b83\u5728\u6700\u540e\u4e00\u4e2a
+        # \u4f9d\u8d56\u5f39\u51fa\u7684\u77ac\u95f4\u5c31\u7eea\u5373\u5f39\uff08Kahn\uff09\uff0c\u8d1f\u9762/\u6821\u9a8c\u7528\u4f8b\u56e0\u6b64\u7d27\u8ddf\u5b83\u4eec\u6240\u4f5c\u7528
+        # \u7684\u8bb0\u5f55\u521b\u5efa\uff0c\u800c\u4e0d\u662f\u88ab\u540c\u6ce2\u6b21\u65e0\u5173\u7ef4\u5ea6\uff08\u7f34\u8d39/\u53d1\u7968\u7b49\uff09\u63a8\u5230\u6ce2\u5c3e\u3002
+        # \u6b63\u786e\u6027\u7531\u4f9d\u8d56\u8fb9\u4fdd\u8bc1\uff08\u5c31\u7eea\u524d\u4e0d\u4f1a\u5f39\u51fa\uff09\uff0ctiebreak \u53ea\u7ba1\u540c\u6ce2\u6b21\u5c55\u793a\u5e8f\u3002
         raw_dim = proc.get("dimension", "") or ""
-        dim_sort = (dim_flow_rank.get((proc.get("entity", "") or "", raw_dim), 10 ** 9)
-                    if raw_dim else 10 ** 9)
+        if raw_dim:
+            dim_sort = dim_flow_rank.get((proc.get("entity", "") or "", raw_dim), 10 ** 9)
+        else:
+            dim_sort = 0
 
         s2["sort_key"] = [
             s2.get("phase", 0),

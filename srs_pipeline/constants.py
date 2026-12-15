@@ -15,7 +15,8 @@ BR_CATEGORIES = ("validation", "computation", "authorization",
                  "timing", "notification", "usability", "display","restrictive")
 BR_ENFORCEMENTS = ("mandatory", "conditional")
 ENTITY_TYPES = ("core", "managed")
-TAGS = ("approvable", "multi-state", "expirable", "collaborative", "configurable")
+TAGS = ("approvable", "multi-state", "expirable", "collaborative", "configurable",
+       "foundation")  # foundation：基础数据实体（实验室/标准库），S3 前置实体带据此整带前置（2026-12-15 用户裁决）
 CONFIDENCE = ("high", "medium", "low")
 RESERVED_ROLES = ("system", "系统")                        # 4.3：保留角色(英/中)，引用校验豁免
 

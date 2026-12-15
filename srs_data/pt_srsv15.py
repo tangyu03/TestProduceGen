@@ -17,10 +17,10 @@ from srs_pipeline import DomainModel, N, attr, op, precond, state_ref
 def build() -> DomainModel:
     m = DomainModel(source="网数中心能力验证服务平台升级维护项目-需求分析与设计", document_scope="§3.2；§5–§18；§19–§20；排除：§1–§2（背景与目标，无状态机证据）、§3.1/§3.3–§3.7（设计与非功能要求，性能类按反例2不入状态机）、§4（架构叙述，与§3.2重复）、§20.1（需求说明综述）、§20.2（首页：通知公告new标识/常见问题/待办事项，纯展示无状态落点，按落点判定②排除）；§20.8统计分析保留在scope（20.8.1.2『进行中的项目』为R5回查佐证、20.8.3.1列表字段为属性出处）但纯查询无状态落点不入台账；平行流程差异：§19.1能力验证与§19.2测量审核为同一状态面组的平行生命周期（创建动作互异、推进落点次序互逆，登记册D5），§20.5/§20.6为两侧功能镜像章节；§19.5为纯图片无文字可定位信息（图示规则：无独有可定位文字，不立数据）；附注：目录章节号为6/7/8而正文真实章节号为19/20，source_ref一律取正文真实章节号")
     # ===== 序 1 事件台账 =====
-    # —— E-XM 验证项目 / 项目状态（§19.1/§19.2 流程表 + §19.3 枚举；平行流程型：能力验证创建=设计方案编制、测量审核创建=受理用户测量审核报名，落点次序互逆，登记册 D5）——
+    # —— E-XM 验证项目 / 项目状态（§19.1/§19.2 流程表 + §19.3 枚举；平行流程型：能力验证创建=设计方案编制、测量审核创建=新建项目，落点次序互逆，登记册 D5）——
     m.add_event(eid="e01", entity="E-XM", dimension="项目状态", action="设计方案编制", actor="策划人员", precondition="初始", consequence="待开始", source_ref="19.1方案设计阶段")
     m.add_event(eid="e02", entity="E-XM", dimension="项目状态", action="能力验证计划发布", actor="项目管理员", precondition="待开始", consequence="报名中", source_ref="19.1实施阶段")
-    m.add_event(eid="e03", entity="E-XM", dimension="项目状态", action="受理用户测量审核报名", actor="项目管理员", precondition="初始", consequence="报名中", source_ref="19.2项目准备阶段")
+    m.add_event(eid="e03", entity="E-XM", dimension="项目状态", action="新建项目", actor="项目管理员", precondition="初始", consequence="报名中", source_ref="20.5.1.5项目新增表单；19.2项目准备阶段")
     m.add_event(eid="e04", entity="E-XM", dimension="项目状态", action="设计方案编制", actor="策划人员", precondition="报名中", consequence="待开始", source_ref="19.2方案设计阶段")
     # e05/e06：inferred——流程表项目状态列自实施阶段中段起不再标注报名中/待开始，按§19.1/§19.2实施阶段与§19.3枚举「进行中」对应落点（§20.8.1.2「进行中的项目」统计指标佐证）
     m.add_event(eid="e05", entity="E-XM", dimension="项目状态", action="能力验证预通知", actor="项目管理员", precondition="报名中", consequence="进行中", source_ref="19.1实施阶段")
@@ -81,12 +81,13 @@ def build() -> DomainModel:
     m.add_event(eid="e38", entity="E-XM", dimension="预通知状态", action="审核预通知", actor="技术主管", precondition="待审核", consequence="退回", source_ref="19.2实施阶段")
     m.add_event(eid="e39", entity="E-XM", dimension="预通知状态", action="审核预通知", actor="技术主管", precondition="待审核", consequence="已审核", source_ref="19.2实施阶段")
     # e40/e41：能力验证无审核环节直发，frm=未发送；「已发送/待确认」斜杠或语义逐值拆行
+    # （两值经 add_state_alias 声明并入「待确认」，转录层忠实照录——P2 入口归一化）
     m.add_event(eid="e40", entity="E-XM", dimension="预通知状态", action="能力验证预通知", actor="项目管理员", precondition="未发送", consequence="已发送", source_ref="19.1实施阶段")
     m.add_event(eid="e41", entity="E-XM", dimension="预通知状态", action="能力验证预通知", actor="项目管理员", precondition="未发送", consequence="待确认", source_ref="19.1实施阶段")
-    # e42/e43：测量审核经审核后发送，frm=已审核；斜杠或语义逐值拆行
+    # e42/e43：测量审核经审核后发送，frm=已审核；斜杠或语义逐值拆行（别名声明同 e40/e41）
     m.add_event(eid="e42", entity="E-XM", dimension="预通知状态", action="能力验证预通知", actor="项目管理员", precondition="已审核", consequence="已发送", source_ref="19.2实施阶段")
     m.add_event(eid="e43", entity="E-XM", dimension="预通知状态", action="能力验证预通知", actor="项目管理员", precondition="已审核", consequence="待确认", source_ref="19.2实施阶段")
-    # e44/e45：inferred——流程表样品发放行预通知状态=已确认，回推§19.4「接收能力验证计划并确认」步骤；e45覆盖「已发送/待确认」并存的系统侧现值
+    # e44/e45：inferred——流程表样品发放行预通知状态=已确认，回推§19.4「接收能力验证计划并确认」步骤；e45覆盖「已发送/待确认」并存的系统侧现值（别名声明后与 e44 同签名，P2 归一化去重）
     m.add_event(eid="e44", entity="E-XM", dimension="预通知状态", action="接收能力验证计划并确认", actor="能力验证参加者", precondition="待确认", consequence="已确认", source_ref="19.4能力验证参加者工作流程分析")
     m.add_event(eid="e45", entity="E-XM", dimension="预通知状态", action="接收能力验证计划并确认", actor="能力验证参加者", precondition="已发送", consequence="已确认", source_ref="19.4能力验证参加者工作流程分析")
     # —— E-BMJL 报名记录 / 报名记录样品状态（§19.3枚举：待发样、待收样、已收样、已确认）——
@@ -199,18 +200,18 @@ def build() -> DomainModel:
                       "note": {"comment": "枚举§19.3仅'待核查，已核查'；待发样/已发样/已还样/无需还样为§19.1/§19.2流程表样品状态列台账推导值（inferred，成对标注：note即依据）"}},
                      {"dimension_name": "预通知状态", "states": ["未发送", "待确认", "待审核", "退回", "已审核", "已批准", "已发送", "已确认"],
                       "initial": "未发送", "terminal": ["已确认"], "inferred": ["已发送", "已确认"],
-                      "note": {"comment": "§19.3枚举行'通知状态'并入本维度承载（状态面唯一承载），流程表列名'预通知状态'；承载锚定裁决（登记册D1修订）：19.1列首现于能力验证计划发布行（值未发送，早于报名记录创建），按C32回喂改锚项目级实体E-XM，出生动作=能力验证计划发布（能力验证分支）/受理用户测量审核报名（测量审核分支）；已发送/已确认为流程表台账推导值；已批准为孤岛——回查§19.3枚举与§6实验室负责人'批准能力验证计划邀请函或通知'职责，无流程表落点语句，不立事件", "ambiguity": "参加者侧确认交互（§19.4接收能力验证计划并确认）作用于项目级预通知，原文未按报名记录分列确认状态"}},
+                      "note": {"comment": "§19.3枚举行'通知状态'并入本维度承载（状态面唯一承载），流程表列名'预通知状态'；承载锚定裁决（登记册D1修订）：19.1列首现于能力验证计划发布行（值未发送，早于报名记录创建），按C32回喂改锚项目级实体E-XM，出生动作=能力验证计划发布（能力验证分支）/受理用户测量审核报名（测量审核分支）；已发送/已确认为流程表台账推导值；已批准为孤岛——回查§19.3枚举与§6实验室负责人'批准能力验证计划邀请函或通知'职责，无流程表落点语句，不立事件；「已发送」经 add_state_alias 声明并入「待确认」（转录照录、P2 归一化，见序 6.6）", "ambiguity": "参加者侧确认交互（§19.4接收能力验证计划并确认）作用于项目级预通知，原文未按报名记录分列确认状态"}},
                  ],
                  operations=[
-                     op(name="新建项目", category="crud", expected_results=["项目新增表单提交，项目信息保存（含监督员字段）"], source_ref="20.5.1.5项目新增表单增加监督员", note=N(role=["项目管理员"], comment="新建时选择评价人员，第一个被选择的评价人员默认为评价组长（§20.7.1）；同动作建立评价（E-PJ出生，J9经t59自报同动作共创建）"), form_fields=["监督员(下拉框，可以为空，导出项目通知书时填充到对应位置（§20.5.1.5）)", "技术主管(项目人员信息区域，备选人有且仅有一个时默认填充（§20.5.1.6）)", "实验室负责人(项目人员信息区域，备选人有且仅有一个时默认填充（§20.5.1.6）)", "授权签字人(项目人员信息区域，备选人有且仅有一个时默认填充（§20.5.1.6）)", "子领域常用测试项(检测项目录入区域「另存常用」按钮，常用项名称文件输入框必填（§20.5.1.7）)"]),
+                     op(name="新建项目", category="crud", expected_results=["项目新增表单提交，项目信息保存（含监督员字段）"], source_ref="20.5.1.5项目新增表单增加监督员", note=N(role=["项目管理员"], comment="新建时选择评价人员，第一个被选择的评价人员默认为评价组长（§20.7.1）；同动作建立评价（E-PJ出生，J9经t59自报同动作共创建）；测量审核分支项目状态出生挂本动作对应转换t03（2026-12-14 用户裁决重锚；状态断言由 T-003 分支用例承载，CRUD 用例分支中性不重复状态语义——2026-12-15 复盘 PROC-003）"), form_fields=["监督员(下拉框，可以为空，导出项目通知书时填充到对应位置（§20.5.1.5）)", "技术主管(项目人员信息区域，备选人有且仅有一个时默认填充（§20.5.1.6）)", "实验室负责人(项目人员信息区域，备选人有且仅有一个时默认填充（§20.5.1.6）)", "授权签字人(项目人员信息区域，备选人有且仅有一个时默认填充（§20.5.1.6）)", "子领域常用测试项(检测项目录入区域「另存常用」按钮，常用项名称文件输入框必填（§20.5.1.7）)"]),
                      op(name="设计方案编制", category="crud", expected_results=["项目状态变为待开始"], source_ref="19.1方案设计阶段；19.2方案设计阶段", note=N(role=["策划人员"], comment="能力验证分支为项目状态出生动作，测量审核分支为报名中→待开始推进（R12平行流程型）；对应转换 t01；t04")),
                      op(name="能力验证计划发布", category="crud", expected_results=["项目状态变为报名中，发布能力验证计划通知或邀请函", "预通知状态初始为未发送"], source_ref="19.1实施阶段", note=N(role=["项目管理员"], comment="文件附件：能力验证计划通知或邀请函；预通知状态出生挂本动作（登记册D1修订：19.1列首现行承载）；对应转换 t02；t35")),
-                     op(name="受理用户测量审核报名", category="crud", expected_results=["项目状态初始为报名中", "预通知状态初始为未发送"], source_ref="19.2项目准备阶段", note=N(role=["项目管理员"], comment="同动作共创建：项目状态/预通知状态随本动作建立（R6同动作拆行）；报名记录/缴费通知单出生见E-BMJL/E-JFTZ同名op；对应转换 t03；t36")),
+                     op(name="受理用户测量审核报名", category="crud", expected_results=["预通知状态初始为未发送"], source_ref="19.2项目准备阶段", note=N(role=["项目管理员"], comment="同动作共创建：预通知状态随本动作建立（R6同动作拆行）；项目状态出生已重锚新建项目（t03，2026-12-14 用户裁决：报名中与是否有用户报名无关，首行报名中为台账快照）；报名记录/缴费通知单出生见E-BMJL/E-JFTZ同名op；对应转换 t36")),
                      op(name="任务通知书编制", category="file", expected_results=["任务通知书生成"], source_ref="19.1项目准备阶段；19.2项目准备阶段", note=N(role=["策划人员"], comment="category①file：产出任务通知书文件；无状态落点按落点判定③入operations")),
                      op(name="作业指导书编制", category="file", expected_results=["作业指导书生成"], source_ref="19.2实施阶段", note=N(role=["策划人员"], comment="category①file：产制作业指导书文件；预通知审核状态变化由E-BMJL.预通知状态承载")),
-                     op(name="能力验证预通知", category="crud", expected_results=["项目状态变为进行中", "报名记录状态变为结果待提交", "预通知状态变为已发送/待确认"], source_ref="19.1实施阶段；19.2实施阶段", note=N(role=["项目管理员"], comment="文件附件：预通知、用户信息表；对应转换 t05；t40；t41；t42；t43（t27挂E-BMJL同名op）")),
+                     op(name="能力验证预通知", category="crud", expected_results=["项目状态变为进行中", "报名记录状态变为结果待提交", "预通知状态变为已发送/待确认"], source_ref="19.1实施阶段；19.2实施阶段", note=N(role=["项目管理员"], comment="文件附件：预通知、用户信息表；对应转换 t05；t40；t41；t42；t43（t27挂E-BMJL同名op）；「已发送/待确认」同格同阶段，经 add_state_alias 并入「待确认」（序 6.6，P2 归一化）")),
                      op(name="审核预通知", category="crud", expected_results=["预通知审核退回或审核通过"], source_ref="19.2实施阶段", note=N(inferred=True, role=["技术主管"], comment="inferred：'待审核/退回/已审核'或语义回推，§7技术主管审核能力验证计划邀请函或通知；对应转换 t38；t39")),
-                     op(name="接收能力验证计划并确认", category="crud", expected_results=["预通知状态变为已确认"], source_ref="19.4能力验证参加者工作流程分析", note=N(role=["能力验证参加者"], comment="确认交互但迁移预通知状态（§19.4接收确认→流程表已确认落点），按落点判定归crud；对应转换 t44；t45；项目级预通知承载，参加者侧确认动作")),
+                     op(name="接收能力验证计划并确认", category="crud", expected_results=["预通知状态变为已确认"], source_ref="19.4能力验证参加者工作流程分析", note=N(role=["能力验证参加者"], comment="确认交互但迁移预通知状态（§19.4接收确认→流程表已确认落点），按落点判定归crud；对应转换 t44；t45（别名声明后与 t44 同签名，P2 归一化去重）；项目级预通知承载，参加者侧确认动作")),
                      op(name="样品核查", category="crud", expected_results=["样品状态变为已核查、待发样"], source_ref="19.1实施阶段；19.2实施阶段", note=N(role=["样品制备人员"], comment="产出核查记录表；顿号快照逐值登记（e13/e14，R6）；对应转换 t13；t14")),
                      op(name="样品领用登记", category="crud", expected_results=["样品状态初始为待核查", "预通知状态变为待审核"], source_ref="19.2实施阶段", note=N(role=["样品管理员"], comment="测量审核分支样品出生动作（出入库登记）；对应转换 t06；t12；t37（t11系缴费动作样品出生行，非本操作对应）")),
                      op(name="样品发放,作业指导书发送", category="crud", expected_results=["样品状态变为已发样", "报名记录样品状态变为待收样"], source_ref="19.1实施阶段；19.2实施阶段", note=N(role=["项目管理员"], comment="文件附件：快递单号或者软件访问路径；对应转换 t15；t16（t48挂E-BMJL同名op）")),
@@ -257,7 +258,7 @@ def build() -> DomainModel:
                  ],
                  operations=[
                      op(name="报名", category="crud", expected_results=["报名记录创建，报名记录状态初始为报名待审核", "费用状态初始为待缴费", "发票状态初始为待开票", "报名记录样品状态初始为待发样"], source_ref="19.1实施阶段", note=N(role=["能力验证参加者"], comment="文件附件：报名表；跨主体门禁E-XM.报名中/E-LAB.启用（§20.3.1）；行内预通知状态=未发送为驻留值（出生见E-XM.能力验证计划发布，t22前置），非本动作出生")),
-                     op(name="受理用户测量审核报名", category="crud", expected_results=["报名记录创建，报名记录状态初始为报名待审核", "费用状态初始为待缴费", "发票状态初始为待开票", "报名记录样品状态初始为待发样"], source_ref="19.2项目准备阶段", note=N(role=["项目管理员"], comment="同动作共创建：报名记录/缴费通知单随本动作建立；项目状态/预通知状态出生挂E-XM同名op（登记册D1修订）；对应转换 t23；t47；t51；t54；t57")),
+                     op(name="受理用户测量审核报名", category="crud", expected_results=["报名记录创建，报名记录状态初始为报名待审核", "费用状态初始为待缴费", "发票状态初始为待开票", "报名记录样品状态初始为待发样"], source_ref="19.2项目准备阶段", note=N(role=["项目管理员"], comment="同动作共创建：报名记录/缴费通知单随本动作建立；预通知状态出生挂E-XM同名op（登记册D1修订）；项目状态出生已重锚 新建项目/t03（2026-12-14 裁决：首行报名中为台账快照非本动作结果）；对应转换 t23；t36；t47；t51；t54；t57")),
                      op(name="报名审核", category="crud", expected_results=["报名成功或报名退回", "缴费通知单已发送"], source_ref="19.1实施阶段；20.5.3.2操作节点增加用户短信通知", note=N(role=["项目管理员"], comment="分支值=报名审核结果（通过/退回修改）；对应转换 t25；t26；t58")),
                      op(name="撤销报名", category="crud", expected_results=["报名记录状态变为已撤销"], source_ref="19.1实施阶段", note=N(inferred=True, role=["能力验证参加者"], comment="inferred：'报名待审核/已撤销'斜杠回推撤销动作，原文未单列动作名")),
                      op(name="编制缴纳测量审核费用通知", category="file", expected_results=["缴费通知书生成"], source_ref="19.2项目准备阶段", note=N(role=["项目管理员"], comment="category①file；无状态落点")),
@@ -304,8 +305,7 @@ def build() -> DomainModel:
                      op(name="导出评价结果", category="file", expected_results=["下载评价结果"], source_ref="20.7.1.4评价结果导出", note=N(role=["评价人员"], comment="category①file")),
                      op(name="对评价进行统计", category="file", expected_results=["生成评价统计表"], source_ref="19.1报告编制和结果通知", note=N(inferred=True, role=["统计人员", "评价人员"], comment="category①file；inferred：expected_results原文未述；与统计人员合作（§13）；统计人员无独立状态转换职责（C22理由注记）：评价状态迁移由评价人员（t60）与评价组长（t61/t62）承载，统计为纯文件产出")),
                  ])
-    m.add_entity(id="E-LAB", name="实验室", desc="参加机构实验室信息，新增状态字段需经管理用户审核通过后方可用于项目报名（§20.3.1/§20.4.1）", type="core",
-                 tags=["approvable", "collaborative"],
+    m.add_entity(id="E-LAB", name="实验室", desc="参加机构实验室信息，新增状态字段需经管理用户审核通过后方可用于项目报名（§20.3.1/§20.4.1）", type="core", tags=["approvable", "collaborative", "foundation"],  # +foundation：§20.4.1实验室管理=系统管理前置（desc自声明审核通过方可用于报名）；2026-12-15 用户裁决：生命周期整带前置
                  attributes=[
                      attr(name="实验室名称", desc="实验室名称"),
                      attr(name="统一社会信用代码", desc="统一社会信用代码"),
@@ -338,8 +338,7 @@ def build() -> DomainModel:
                      op(name="启用实验室", category="crud", expected_results=["实验室状态变为启用"], source_ref="20.4.1.1实验室列表与查询", note=N(role=["管理用户"], comment="启用按钮对停用状态记录显示")),
                      op(name="查询实验室", category="query", expected_results=["实验室列表分页展示"], source_ref="20.4.1.1实验室列表与查询", note=N(role=["管理用户"], comment="支持实验室编号/名称模糊查询与状态精确匹配")),
                  ])
-    m.add_entity(id="E-BZ", name="标准库", desc="完整的、可被引用的标准集合基础数据（§20.4.2标准库管理核心概念）", type="managed",
-                 tags=[],
+    m.add_entity(id="E-BZ", name="标准库", desc="完整的、可被引用的标准集合基础数据（§20.4.2标准库管理核心概念）", type="managed", tags=["foundation"],  # §20.4.2标准库管理=系统管理基础数据；2026-12-15 用户裁决：生命周期整带前置
                  attributes=[
                      attr(name="标准库编号", desc="文本输入框，必填（§20.4.2.2）"),
                      attr(name="标准库名称", desc="文本输入框，必填"),
@@ -448,7 +447,7 @@ def build() -> DomainModel:
     m.add_branch_dimension(dimension="项目类型", entity="E-XM", values=["能力验证", "测量审核"],
                            impact_scope="E-XM.项目状态与E-XM.样品状态生命周期、报名/实施/报告通知全链：两分支创建转换落点次序互逆（能力验证先方案设计后报名，测量审核先受理报名后方案设计），各分支推进转换均声明branch_values（R12平行流程型，登记册D5）",
                            evidence="③隐式分支：§19.1能力验证提供者流程与§19.2测量审核提供者流程平行流程表；§19.3项目状态分析两表；§20.5/§20.6功能镜像模块；§20.8.3.1项目类型下拉选项：能力验证、测量审核",
-                           branches=[{"value": "能力验证", "target_transition": "设计方案编制转换（初始变为待开始）"}, {"value": "测量审核", "target_transition": "受理用户测量审核报名转换（初始变为报名中）"}])
+                           branches=[{"value": "能力验证", "target_transition": "设计方案编制转换（初始变为待开始）"}, {"value": "测量审核", "target_transition": "新建项目转换（初始变为报名中）"}])
     m.add_branch_dimension(dimension="报名审核结果", entity="E-BMJL", values=["通过", "退回修改"],
                            impact_scope="E-BMJL.报名记录状态路径分立：通过→报名成功（缴费/发票/预通知/结果链），退回修改→报名退回（无出边孤岛）",
                            evidence="②运行时选择型：§20.5.3.2操作节点命名通过/退回修改两情形；§19.1/§19.2流程表报名审核行'报名退回/成功'斜杠或语义",
@@ -461,6 +460,117 @@ def build() -> DomainModel:
                            impact_scope="转换结果：不影响评价状态路径（待评价→评价中→已确认同径），仅改变计分口径与成绩统计——评价录入按测试项分值或权重加权，最终得分与b15成绩区间统计口径随之差异（登记册D8）；纯计算型：评分方式不在transitions层分立（R12结果差异型共用t60，不携branch_values/traits）",
                            evidence="②运行时选择型：§20.7.1'调整评价功能，支持分值和权重两种评价方式'；§20.7.1.1项目信息展示区与§20.7.1.2评价页面均含'评分方式'字段；R4②明示计分口径维度禁止降为属性",
                            branches=[{"value": "分值", "target_transition": "评价转换（评价人员进行评价，按分值录入累加）"}, {"value": "权重", "target_transition": "评价转换（评价人员进行评价，按权重加权）"}])
+    # ===== 序 6.5 流程表行事实（first-appearance 相位推导的单一事实源）=====
+    # §19.1 能力验证提供者流程 / §19.2 测量审核提供者流程（MinerU markdown 逐格转录）。
+    # 列映射：项目状态→E-XM.项目状态；样品状态→E-XM.样品状态；预通知状态→E-XM.预通知状态；
+    # 报名记录状态→E-BMJL.报名记录状态；缴费通知单→E-JFTZ.缴费通知单状态；
+    # 费用状态→E-BMJL.费用状态；发票状态→E-BMJL.发票状态（E-PJ/E-LAB/E-BZ/
+    # E-BMJL.报名记录样品状态为叙述型维度，无表格列，P2 走动作步骤 fa）。
+    # 转录约定：values 只记该行新出现的取值（to 态+初态出生行），from 态与
+    # 上行延续值不重复记；斜杠/顿号分隔格逐值拆分；推断动作放 actions 并在
+    # note 注明依据（C33 ⑤ 保证动作→行为函数）。
+    ft_191 = [
+        {"row": 1, "actions": ["任务通知书编制"], "values": {}},
+        {"row": 2, "actions": ["设计方案编制"],
+         "values": {"E-XM.项目状态": ["待开始"]}},
+        {"row": 3, "actions": ["能力验证计划发布"],
+         "values": {"E-XM.项目状态": ["报名中"], "E-XM.预通知状态": ["未发送"]}},
+        {"row": 4, "actions": ["报名", "撤销报名"],
+         "note": {"comment": "撤销报名为推断动作：本行报名记录状态格『报名待审核/已撤销』斜杠对（该斜杠对在§19.1报名行与§19.2受理报名行均出现，t24裁决）"},
+         "values": {"E-BMJL.报名记录状态": ["报名待审核", "已撤销"],
+                    "E-JFTZ.缴费通知单状态": ["未发送"],
+                    "E-BMJL.费用状态": ["待缴费"],
+                    "E-BMJL.发票状态": ["待开票"]}},
+        {"row": 5, "actions": ["报名审核"],
+         "values": {"E-BMJL.报名记录状态": ["报名退回", "报名成功"],
+                    "E-JFTZ.缴费通知单状态": ["已发送"]}},
+        {"row": 6, "actions": ["缴费"],
+         "values": {"E-XM.样品状态": ["待核查"],
+                    "E-BMJL.费用状态": ["已缴费"]}},
+        {"row": 7, "actions": ["发票开具"],
+         "note": {"comment": "费用状态格原文『已缴费/未缴费』；未缴费非§19.3声明值（声明值仅待缴费/已缴费），按延续值不记新出现"},
+         "values": {"E-BMJL.发票状态": ["已开票"]}},
+        {"row": 8, "actions": ["能力验证预通知"],
+         "values": {"E-XM.预通知状态": ["已发送", "待确认"],  # 原文同格斜杠对「已发送/待确认」逐值拆录（同格同阶段，序 6.6 别名声明并入待确认）
+                    "E-BMJL.报名记录状态": ["结果待提交"]}},
+        {"row": 9, "actions": ["样品核查"],
+         "values": {"E-XM.样品状态": ["已核查", "待发样"]}},
+        {"row": 10, "actions": ["样品发放,作业指导书发送"],
+         "values": {"E-XM.样品状态": ["已发样"],
+                    "E-XM.预通知状态": ["已确认"]}},
+        {"row": 11, "actions": ["参加者测试与结果提交"],
+         "values": {"E-XM.样品状态": ["已还样", "无需还样"],
+                    "E-BMJL.报名记录状态": ["结果已提交"]}},
+        {"row": 12, "actions": ["结果报告回收"],
+         "values": {"E-BMJL.报名记录状态": ["结果退回修改"]}},
+        {"row": 13, "actions": ["评价人员进行评价"], "values": {}},
+        {"row": 14, "actions": ["对评价进行统计"], "values": {}},
+        {"row": 15, "actions": ["编制结果报告"],
+         "values": {"E-BMJL.报名记录状态": ["报告/证书审核中"]}},
+        {"row": 16, "actions": ["技术主管审核报告"], "values": {}},
+        {"row": 17, "actions": ["报告、结果通知单授权签字人/证书实验室负责人批准"],
+         "values": {}},
+        {"row": 18, "actions": ["发放结果报告和证书"],
+         "values": {"E-BMJL.报名记录状态": ["报告/证书已发布"]}},
+    ]
+    ft_192 = [
+        {"row": 1, "actions": ["受理用户测量审核报名", "撤销报名"],
+         "note": {"comment": "撤销报名为推断动作：本行报名记录状态格『报名待审核/已撤销』斜杠对（与§19.1报名行同格证据，t24裁决）；E-XM.项目状态=报名中为台账快照（受理报名的前提非结果，2026-12-14 裁决），项目状态出生挂新建项目/t03"},
+         "values": {"E-XM.项目状态": ["报名中"],
+                    "E-BMJL.报名记录状态": ["报名待审核", "已撤销"],
+                    "E-JFTZ.缴费通知单状态": ["未发送"],
+                    "E-BMJL.费用状态": ["待缴费"],
+                    "E-BMJL.发票状态": ["待开票"]}},
+        {"row": 2, "actions": ["报名审核"],
+         "values": {"E-BMJL.报名记录状态": ["报名退回", "报名成功"],
+                    "E-JFTZ.缴费通知单状态": ["已发送"]}},
+        {"row": 3, "actions": ["编制缴纳测量审核费用通知"], "values": {}},
+        {"row": 4, "actions": ["缴费"],
+         "values": {"E-BMJL.费用状态": ["已缴费"]}},
+        {"row": 5, "actions": ["发票开具"],
+         "values": {"E-XM.预通知状态": ["未发送"],
+                    "E-BMJL.发票状态": ["已开票"]}},
+        {"row": 6, "actions": ["任务通知书编制"], "values": {}},
+        {"row": 7, "actions": ["设计方案编制"],
+         "values": {"E-XM.项目状态": ["待开始"]}},
+        {"row": 8, "actions": ["样品领用登记"],
+         "values": {"E-XM.样品状态": ["待核查"],
+                    "E-XM.预通知状态": ["待审核"]}},
+        {"row": 9, "actions": ["作业指导书编制"],
+         "values": {"E-XM.预通知状态": ["退回", "已审核"]}},
+        {"row": 10, "actions": ["能力验证预通知"],
+         "values": {"E-XM.预通知状态": ["已发送", "待确认"],  # 原文同格斜杠对「已发送/待确认」逐值拆录（同格同阶段，序 6.6 别名声明并入待确认）
+                    "E-BMJL.报名记录状态": ["结果待提交"]}},
+        {"row": 11, "actions": ["样品核查"],
+         "values": {"E-XM.样品状态": ["已核查", "待发样"]}},
+        {"row": 12, "actions": ["样品发放,作业指导书发送"],
+         "values": {"E-XM.样品状态": ["已发样"],
+                    "E-XM.预通知状态": ["已确认"]}},
+        {"row": 13, "actions": ["参加者测试与结果提交，返样"],
+         "values": {"E-BMJL.报名记录状态": ["结果已提交"]}},
+        {"row": 14, "actions": ["结果报告回收"],
+         "values": {"E-BMJL.报名记录状态": ["结果退回修改"]}},
+        {"row": 15, "actions": ["评价人员进行评价"], "values": {}},
+        {"row": 16, "actions": ["对评价进行统计"], "values": {}},
+        {"row": 17, "actions": ["编制结果通知单"],
+         "values": {"E-BMJL.报名记录状态": ["报告/证书审核中"]}},
+        {"row": 18, "actions": ["技术主管审核报告"], "values": {}},
+        {"row": 19, "actions": ["结果通知单授权签字人/证书实验室负责人批准"],
+         "values": {}},
+        {"row": 20, "actions": ["发放结果报告和证书"],
+         "values": {"E-BMJL.报名记录状态": ["报告/证书已发布"]}},
+    ]
+    m.add_flow_table("能力验证", ft_191, "19.1能力验证提供者流程")
+    m.add_flow_table("测量审核", ft_192, "19.2测量审核提供者流程")
+    # ===== 序 6.6 状态别名（解释层裁决的单一声明点，不动转录）=====
+    # 「已发送」并入「待确认」是解释，不是转录：文档原值照录（流程表格
+    # 「已发送/待确认」逐值拆录、事件/转换按斜杠拆行照立），合并解释以
+    # 本声明表达。P2 入口按声明统一归一化（states/转换端点/precond 引用/
+    # 流程表 values/op 链接重映射 + 同签名转换去重）；V08 经归一化后的
+    # _context 复算互证。单声明可审计、可回滚、再转录不丢。
+    m.add_state_alias(entity="E-XM", dimension="预通知状态", alias="已发送", canonical="待确认",
+                      source_ref="19.1实施阶段；19.2实施阶段；20.5通知状态枚举",
+                      note={"comment": "2026-12-15 用户裁决：流程表「已发送/待确认」同格同阶段（发送者/接收者双视角），§20.5/§19.3 官方枚举值域无「已发送」——并入「待确认」单一状态"})
     # ===== 序 8 转换（台账每事件一条，note.comment 引用事件 id；序判自报见§5.4）=====
     m.add_trans(tid="t01", entity="E-XM", dimension="项目状态", frm=None, to="待开始", action="设计方案编制", role="策划人员",
                 preconditions=[], expected_results=["项目状态初始为待开始", "设计方案（能力验证分支）建立"], traits=["branch"], direction="forward", priority="P0",
@@ -471,10 +581,10 @@ def build() -> DomainModel:
                 expected_results=["能力验证计划通知或邀请函发布，项目状态变为报名中"], traits=["branch"], direction="forward", priority="P0",
                 source_ref="19.1实施阶段", branch_values=["能力验证"],
                 note={"branch_dimension": "项目类型", "comment": "源自 e02；序判③；R10：doc_identity=能力验证计划通知或邀请函（文件附件列，限定名落于expected_results）；R12平行流程型：能力验证分支推进转换声明branch_values"})
-    m.add_trans(tid="t03", entity="E-XM", dimension="项目状态", frm=None, to="报名中", action="受理用户测量审核报名", role="项目管理员",
-                preconditions=[], expected_results=["项目状态初始为报名中", "预通知状态初始为未发送"], traits=["branch"], direction="forward", priority="P0",
-                source_ref="19.2项目准备阶段", branch_values=["测量审核"],
-                note={"branch_dimension": "项目类型", "comment": "源自 e03；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 t01（R12平行流程型两分支创建落点不同，登记册D5；J3互斥branch_values）；R7②兼容条款：同动作多面出生逐面声明（与t36同批，t36互含本面声明）；本动作同批创建报名记录与缴费通知单（R6同动作拆行共创建）"})
+    m.add_trans(tid="t03", entity="E-XM", dimension="项目状态", frm=None, to="报名中", action="新建项目", role="项目管理员",
+                preconditions=[], expected_results=["项目状态初始为报名中"], traits=["branch"], direction="forward", priority="P0",
+                source_ref="20.5.1.5项目新增表单；19.2项目准备阶段", branch_values=["测量审核"],
+                note={"branch_dimension": "项目类型", "comment": "源自 e03；序判⓪（frm=None）forward；2026-12-14 用户裁决（PROC-015）：项目是否报名中与是否有用户报名无关——19.2 首行项目状态=报名中为台账快照（受理报名的前提非结果），出生动作自 受理用户测量审核报名 重锚 新建项目（20.5.1.5，测量审核分支创建即报名中，报名期随创建开启）；R12平行流程型保留（测量审核 报名中(row1)→待开始(row7) 次序仍与能力验证互逆，登记册D5；J3互斥branch_values）；预通知状态出生仍挂受理报名（t36，同构快照问题未裁决不动）"})
     m.add_trans(tid="t04", entity="E-XM", dimension="项目状态", frm="报名中", to="待开始", action="设计方案编制", role="策划人员",
                 preconditions=[precond(text="项目处于报名中状态", ptype="state_ref", ref=state_ref("E-XM", "项目状态", "报名中"))],
                 expected_results=["项目状态变为待开始", "设计方案（测量审核分支）建立"], traits=["branch"], direction="forward", priority="P0",
@@ -587,7 +697,7 @@ def build() -> DomainModel:
                 preconditions=[], expected_results=["报名记录创建，报名记录状态初始为报名待审核", "费用状态初始为待缴费", "发票状态初始为待开票", "报名记录样品状态初始为待发样"],
                 traits=["branch"], direction="forward", priority="P0",
                 source_ref="19.2项目准备阶段", branch_values=["测量审核"],
-                note={"branch_dimension": "项目类型", "comment": "源自 e23；序判⓪（frm=None）forward；R7①豁免自报「同动作共创建」：父实体E-XM（项目状态/预通知状态）由本动作同批建立（R6同动作拆行共创建），携之即时序倒置；R7⑥：平行分支创建，initial 承载见 t22；R7②兼容条款：多面出生值逐面声明（四面，与t47/t51/t54互含）；R7⑤：受理报名为测量审核分支首现动作；J3互斥branch_values"})
+                note={"branch_dimension": "项目类型", "comment": "源自 e23；序判⓪（frm=None）forward；R7①豁免自报「同动作共创建」：父实体E-XM预通知状态由本动作同批建立（R6同动作拆行共创建），携之即时序倒置（项目状态出生已重锚 新建项目/t03，2026-12-14 裁决）；R7⑥：平行分支创建，initial 承载见 t22；R7②兼容条款：多面出生值逐面声明（四面，与t47/t51/t54互含）；R7⑤：受理报名为测量审核分支首现动作；J3互斥branch_values"})
     m.add_trans(tid="t24", entity="E-BMJL", dimension="报名记录状态", frm="报名待审核", to="已撤销", action="撤销报名", role="能力验证参加者",
                 preconditions=[precond(text="报名记录处于报名待审核状态", ptype="state_ref", ref=state_ref("E-BMJL", "报名记录状态", "报名待审核"))],
                 expected_results=["报名记录状态变为已撤销"], traits=["rollback"], direction="backward", priority="P1",
@@ -654,11 +764,11 @@ def build() -> DomainModel:
                 preconditions=[precond(text="项目处于待开始状态", ptype="state_ref", ref=state_ref("E-XM", "项目状态", "待开始"))],
                 expected_results=["预通知状态初始为未发送"], traits=["branch"], direction="forward", priority="P0",
                 source_ref="19.1实施阶段", branch_values=["能力验证"],
-                note={"branch_dimension": "项目类型", "comment": "源自 e35；序判⓪（frm=None）forward；R7⑥：预通知状态initial承载行（文档首现分支）；承载锚定裁决（登记册D1修订）：19.1预通知状态列首现于能力验证计划发布行（值未发送，早于报名记录创建），C32回喂改锚E-XM项目级，出生动作=能力验证计划发布；R7②兼容条款：与t36同批互含对方声明；J3互斥branch_values（测量审核分支出生见t36）"})
+                note={"branch_dimension": "项目类型", "comment": "源自 e35；序判⓪（frm=None）forward；R7⑥：预通知状态initial承载行（文档首现分支）；承载锚定裁决（登记册D1修订）：19.1预通知状态列首现于能力验证计划发布行（值未发送，早于报名记录创建），C32回喂改锚E-XM项目级，出生动作=能力验证计划发布；R7②兼容条款：与t36为平行分支出生对（2026-12-14 裁决后各面自承载）；J3互斥branch_values（测量审核分支出生见t36）"})
     m.add_trans(tid="t36", entity="E-XM", dimension="预通知状态", frm=None, to="未发送", action="受理用户测量审核报名", role="项目管理员",
-                preconditions=[], expected_results=["预通知状态初始为未发送", "项目状态初始为报名中"], traits=["branch"], direction="forward", priority="P0",
+                preconditions=[], expected_results=["预通知状态初始为未发送"], traits=["branch"], direction="forward", priority="P0",
                 source_ref="19.2项目准备阶段", branch_values=["测量审核"],
-                note={"branch_dimension": "项目类型", "comment": "源自 e36；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 t35；R7①豁免自报「同动作共创建」：项目状态由本动作同批建立（t03，携之即时序倒置）；R7②兼容条款：同动作多面出生逐面声明（与t03互含）；J3互斥branch_values"})
+                note={"branch_dimension": "项目类型", "comment": "源自 e36；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 t35；2026-12-14 裁决：项目状态面出生已重锚 新建项目（t03），本转换只承载预通知状态面（与t03互含解除）；J3互斥branch_values"})
     m.add_trans(tid="t37", entity="E-XM", dimension="预通知状态", frm="未发送", to="待审核", action="样品领用登记", role="样品管理员",
                 preconditions=[precond(text="预通知处于未发送状态", ptype="state_ref", ref=state_ref("E-XM", "预通知状态", "未发送"))],
                 expected_results=["预通知提交审核，预通知状态变为待审核"], traits=["branch"], direction="forward", priority="P1",
@@ -682,7 +792,7 @@ def build() -> DomainModel:
                                precond(text="报名记录处于报名成功状态", ptype="state_ref", ref=state_ref("E-BMJL", "报名记录状态", "报名成功"))],
                 expected_results=["能力验证预通知发送，预通知状态变为已发送"], traits=["branch"], direction="forward", priority="P0",
                 source_ref="19.1实施阶段", branch_values=["能力验证"],
-                note={"branch_dimension": "项目类型", "doc_identity": "能力验证分支预通知（直发单，无审核环节）", "comment": "源自 e40；序判③；'已发送/待确认'斜杠或语义逐值拆行（e40/e41，R8）；能力验证无审核环节直发→frm=未发送；R12；branch_values=[能力验证]；§2.4聚合级铁律（J8回喂）：聚合行补子侧门禁E-BMJL.报名成功（记录行t27前置）"})
+                note={"branch_dimension": "项目类型", "doc_identity": "能力验证分支预通知（直发单，无审核环节）", "comment": "源自 e40；序判③；'已发送/待确认'斜杠或语义逐值拆行（e40/e41，R8）；能力验证无审核环节直发→frm=未发送；R12；branch_values=[能力验证]；§2.4聚合级铁律（J8回喂）：聚合行补子侧门禁E-BMJL.报名成功（记录行t27前置）；别名声明后与 t41 同签名（序 6.6，P2 归一化去重）"})
     m.add_trans(tid="t41", entity="E-XM", dimension="预通知状态", frm="未发送", to="待确认", action="能力验证预通知", role="项目管理员",
                 preconditions=[precond(text="预通知处于未发送状态", ptype="state_ref", ref=state_ref("E-XM", "预通知状态", "未发送")),
                                precond(text="项目样品处于待核查状态", ptype="state_ref", ref=state_ref("E-XM", "样品状态", "待核查")),
@@ -696,7 +806,7 @@ def build() -> DomainModel:
                                precond(text="报名记录处于报名成功状态", ptype="state_ref", ref=state_ref("E-BMJL", "报名记录状态", "报名成功"))],
                 expected_results=["预通知发送，预通知状态变为已发送"], traits=["branch"], direction="forward", priority="P0",
                 source_ref="19.2实施阶段", branch_values=["测量审核"],
-                note={"branch_dimension": "项目类型", "doc_identity": "测量审核分支预通知（经审核发送单）", "comment": "源自 e42；序判③；测量审核经审核后发送；R12；branch_values=[测量审核]；J8回喂：聚合行补子侧门禁E-BMJL.报名成功（记录行t27前置）"})
+                note={"branch_dimension": "项目类型", "doc_identity": "测量审核分支预通知（经审核发送单）", "comment": "源自 e42；序判③；测量审核经审核后发送；R12；branch_values=[测量审核]；J8回喂：聚合行补子侧门禁E-BMJL.报名成功（记录行t27前置）；别名声明后与 t43 同签名（序 6.6，P2 归一化去重）"})
     m.add_trans(tid="t43", entity="E-XM", dimension="预通知状态", frm="已审核", to="待确认", action="能力验证预通知", role="项目管理员",
                 preconditions=[precond(text="预通知处于已审核状态", ptype="state_ref", ref=state_ref("E-XM", "预通知状态", "已审核")),
                                precond(text="项目样品处于待核查状态", ptype="state_ref", ref=state_ref("E-XM", "样品状态", "待核查")),
@@ -713,7 +823,7 @@ def build() -> DomainModel:
                 preconditions=[precond(text="预通知处于已发送状态", ptype="state_ref", ref=state_ref("E-XM", "预通知状态", "已发送"))],
                 expected_results=["参加者确认接收能力验证计划，预通知状态变为已确认"], traits=[], direction="forward", priority="P1",
                 source_ref="19.4能力验证参加者工作流程分析", branch_values=["能力验证", "测量审核"],
-                note={"inferred": True, "branch_dimension": "项目类型", "comment": "源自 e45；序判③；inferred：与e44同动作，已发送为'已发送/待确认'并存的系统侧视角现值；§19.4参加者确认对两分支均适用，双分支共用声明双值（J13）"})
+                note={"inferred": True, "branch_dimension": "项目类型", "comment": "源自 e45；序判③；inferred：与e44同动作，已发送为'已发送/待确认'并存的系统侧视角现值；§19.4参加者确认对两分支均适用，双分支共用声明双值（J13）；别名声明后与 t44 同签名（序 6.6，P2 归一化去重）"})
     m.add_trans(tid="t46", entity="E-BMJL", dimension="报名记录样品状态", frm=None, to="待发样", action="报名", role="能力验证参加者",
                 preconditions=[precond(text="项目处于报名中状态", ptype="state_ref", ref=state_ref("E-XM", "项目状态", "报名中")),
                                precond(text="实验室处于启用状态", ptype="state_ref", ref=state_ref("E-LAB", "实验室状态", "启用")),
@@ -726,7 +836,7 @@ def build() -> DomainModel:
                 preconditions=[], expected_results=["报名记录状态初始为报名待审核", "报名记录样品状态初始为待发样", "费用状态初始为待缴费", "发票状态初始为待开票"],
                 traits=["branch"], direction="forward", priority="P0",
                 source_ref="19.2项目准备阶段", branch_values=["测量审核"],
-                note={"branch_dimension": "项目类型", "comment": "源自 e47；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 t46；R7①豁免自报「同动作共创建」：父实体E-XM（项目状态/预通知状态）由本动作同批建立（t03/t36），携之即时序倒置；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 t23；J3互斥branch_values"})
+                note={"branch_dimension": "项目类型", "comment": "源自 e47；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 t46；R7①豁免自报「同动作共创建」：父实体E-XM预通知状态由本动作同批建立（t36），携之即时序倒置（项目状态出生已重锚 新建项目/t03——2026-12-14 裁决：首行报名中为台账快照非本动作结果）；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 t23；J3互斥branch_values"})
     m.add_trans(tid="t48", entity="E-BMJL", dimension="报名记录样品状态", frm="待发样", to="待收样", action="样品发放,作业指导书发送", role="项目管理员",
                 preconditions=[precond(text="报名记录样品处于待发样状态", ptype="state_ref", ref=state_ref("E-BMJL", "报名记录样品状态", "待发样"))],
                 expected_results=["样品发放后报名记录样品状态变为待收样"], traits=[], direction="forward", priority="P0",
@@ -749,7 +859,7 @@ def build() -> DomainModel:
                 preconditions=[], expected_results=["报名记录状态初始为报名待审核", "报名记录样品状态初始为待发样", "费用状态初始为待缴费", "发票状态初始为待开票"],
                 traits=["branch"], direction="forward", priority="P0",
                 source_ref="19.2项目准备阶段", branch_values=["测量审核"],
-                note={"branch_dimension": "项目类型", "comment": "源自 e51；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 t50；R7①豁免自报「同动作共创建」：父实体E-XM（项目状态/预通知状态）由本动作同批建立（t03/t36），携之即时序倒置；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 t23；J3互斥branch_values"})
+                note={"branch_dimension": "项目类型", "comment": "源自 e51；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 t50；R7①豁免自报「同动作共创建」：父实体E-XM预通知状态由本动作同批建立（t36），携之即时序倒置（项目状态出生已重锚 新建项目/t03——2026-12-14 裁决：首行报名中为台账快照非本动作结果）；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 t23；J3互斥branch_values"})
     m.add_trans(tid="t52", entity="E-BMJL", dimension="费用状态", frm="待缴费", to="已缴费", action="缴费", role="能力验证参加者",
                 preconditions=[precond(text="费用处于待缴费状态", ptype="state_ref", ref=state_ref("E-BMJL", "费用状态", "待缴费"))],
                 expected_results=["缴费完成，费用状态变为已缴费"], traits=["audit"], direction="forward", priority="P0",
@@ -767,7 +877,7 @@ def build() -> DomainModel:
                 preconditions=[], expected_results=["报名记录状态初始为报名待审核", "报名记录样品状态初始为待发样", "费用状态初始为待缴费", "发票状态初始为待开票"],
                 traits=["branch"], direction="forward", priority="P0",
                 source_ref="19.2项目准备阶段", branch_values=["测量审核"],
-                note={"branch_dimension": "项目类型", "comment": "源自 e54；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 t53；R7①豁免自报「同动作共创建」：父实体E-XM（项目状态/预通知状态）由本动作同批建立（t03/t36），携之即时序倒置；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 t23；J3互斥branch_values"})
+                note={"branch_dimension": "项目类型", "comment": "源自 e54；序判⓪（frm=None）forward；R7⑥：平行分支创建，initial 承载见 t53；R7①豁免自报「同动作共创建」：父实体E-XM预通知状态由本动作同批建立（t36），携之即时序倒置（项目状态出生已重锚 新建项目/t03——2026-12-14 裁决：首行报名中为台账快照非本动作结果）；R7②兼容条款：J10聚合校验回填全部出生值声明（四面），多面出生见 t23；J3互斥branch_values"})
     m.add_trans(tid="t55", entity="E-BMJL", dimension="发票状态", frm="待开票", to="已开票", action="发票开具", role="财务管理人员",
                 preconditions=[precond(text="发票处于待开票状态", ptype="state_ref", ref=state_ref("E-BMJL", "发票状态", "待开票"))],
                 expected_results=["发票开具，发票状态变为已开票"], traits=["audit"], direction="forward", priority="P0",
@@ -789,7 +899,7 @@ def build() -> DomainModel:
     m.add_trans(tid="t59", entity="E-PJ", dimension="评价状态", frm=None, to="待评价", action="新建项目", role="项目管理员",
                 preconditions=[], expected_results=["评价状态初始为待评价"], traits=[], direction="forward", priority="P0",
                 source_ref="20.7.1项目列表",
-                note={"inferred": True, "comment": "源自 e59；序判⓪（frm=None）forward；R7①自报「同动作共创建：新建项目同批建立验证项目实例（E-XM），项目状态面首值出生于设计方案编制（t01/t03），故免携父state_ref」；inferred依据：新建项目时选择评价人员即建立评价（§20.7.1'新建项目时项目管理员可以选择评价人员'，第一个被选择的默认为评价组长）；R7⑥：评价状态initial承载行；R7⑤：新建项目为评价状态面首现动作"})
+                note={"inferred": True, "comment": "源自 e59；序判⓪（frm=None）forward；R7①自报「同动作共创建：新建项目同批建立验证项目实例（E-XM），项目状态面出生：测量审核分支挂本动作（t03，2026-12-14 裁决重锚）、能力验证分支出生于设计方案编制（t01）——故免携父state_ref（测量审核侧同批出生携之即时序倒置，能力验证侧出生晚于本动作）」；inferred依据：新建项目时选择评价人员即建立评价（§20.7.1'新建项目时项目管理员可以选择评价人员'，第一个被选择的默认为评价组长）；R7⑥：评价状态initial承载行；R7⑤：新建项目为评价状态面首现动作"})
     m.add_trans(tid="t60", entity="E-PJ", dimension="评价状态", frm="待评价", to="评价中", action="评价人员进行评价", role="评价人员",
                 preconditions=[precond(text="评价处于待评价状态", ptype="state_ref", ref=state_ref("E-PJ", "评价状态", "待评价")),
                                precond(text="报名记录处于结果已提交状态", ptype="state_ref", ref=state_ref("E-BMJL", "报名记录状态", "结果已提交")),
@@ -859,11 +969,11 @@ def build() -> DomainModel:
                 source_ref="20.4.2.5停用/启用标准库",
                 note={"comment": "源自 e72；序判①（'启用'∈①恢复类→resume）"})
     # ===== 序 9 op-转换关联（R14，转换全部落盘后逐实体对照；跨实体 note 点名目标实体）=====
-    m.link_op_transition(entity="E-XM", op="新建项目", transitions=["t59"], note="跨实体：评价状态出生挂E-PJ（同动作建立评价）")
+    m.link_op_transition(entity="E-XM", op="新建项目", transitions=["t59", "t03"], note="跨实体：评价状态出生挂E-PJ（同动作建立评价）；测量审核分支项目状态出生挂本动作（t03，2026-12-14 裁决重锚）")
     m.link_op_transition(entity="E-XM", op="设计方案编制", transitions=["t01", "t04"])
     m.link_op_transition(entity="E-XM", op="能力验证计划发布", transitions=["t02", "t35"], note="同动作建立预通知状态（登记册D1修订：项目级承载）")
-    m.link_op_transition(entity="E-XM", op="受理用户测量审核报名", transitions=["t03", "t36"], note="跨实体：E-BMJL报名记录状态、E-JFTZ缴费通知单状态（同动作拆行共创建）")
-    m.link_op_transition(entity="E-XM", op="能力验证预通知", transitions=["t05", "t27", "t40", "t41", "t42", "t43"], note="跨实体：E-BMJL报名记录状态（t27）；预通知状态为本实体状态面")
+    m.link_op_transition(entity="E-XM", op="受理用户测量审核报名", transitions=["t36"], note="跨实体：E-BMJL报名记录状态、E-JFTZ缴费通知单状态（同动作拆行共创建）；项目状态出生已重锚 新建项目/t03（2026-12-14 裁决）")
+    m.link_op_transition(entity="E-XM", op="能力验证预通知", transitions=["t05", "t27", "t40", "t41", "t42", "t43"], note="跨实体：E-BMJL报名记录状态（t27）；预通知状态为本实体状态面（t40/t42 别名声明后与 t41/t43 同签名，P2 归一化去重——序 6.6）")
     m.link_op_transition(entity="E-XM", op="样品核查", transitions=["t13", "t14"])
     m.link_op_transition(entity="E-XM", op="样品领用登记", transitions=["t06", "t12", "t37"], note="预通知状态进入审核环节（本实体状态面）")
     m.link_op_transition(entity="E-XM", op="审核预通知", transitions=["t38", "t39"])
@@ -874,7 +984,7 @@ def build() -> DomainModel:
     m.link_op_transition(entity="E-XM", op="项目验收总结", transitions=["t09"])
     m.link_op_transition(entity="E-XM", op="记录归档", transitions=["t10"])
     m.link_op_transition(entity="E-BMJL", op="报名", transitions=["t22", "t46", "t50", "t53", "t56"], note="跨实体：E-JFTZ缴费通知单状态；预通知状态驻留值前置落t22（出生挂E-XM）")
-    m.link_op_transition(entity="E-BMJL", op="受理用户测量审核报名", transitions=["t23", "t47", "t51", "t54", "t57"], note="跨实体：E-JFTZ缴费通知单状态；父实体E-XM出生挂E-XM同名op（同动作拆行共创建）")
+    m.link_op_transition(entity="E-BMJL", op="受理用户测量审核报名", transitions=["t23", "t47", "t51", "t54", "t57"], note="跨实体：E-JFTZ缴费通知单状态；父实体E-XM预通知状态出生挂E-XM同名op（同动作拆行共创建；项目状态出生已重锚 新建项目/t03，2026-12-14 裁决）")
     m.link_op_transition(entity="E-BMJL", op="报名审核", transitions=["t25", "t26", "t58"], note="跨实体：E-JFTZ缴费通知单状态")
     m.link_op_transition(entity="E-BMJL", op="撤销报名", transitions=["t24"])
     m.link_op_transition(entity="E-BMJL", op="缴费", transitions=["t52", "t11"], note="跨实体：E-XM样品状态出生（§2.4聚合级）")

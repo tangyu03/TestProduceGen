@@ -31,6 +31,14 @@ Derivation (model structured fields only — no SRS prose keyword matching):
   2. transition_obligations: every (entity, role) claim → operator
      (authoritative for core state-machine entities — E-PROJ/E-PLAN/E-SCORE/
      E-USER/E-ORG carry TOs; managed entities do not).
+  2b. entity_obligations roles — ONLY where 1 and 2 are both empty: the
+     third evidence layer the generator's _resolve_proc_actor actually uses
+     (同实体 EO 的 P1 op.note.role): 组合/记录型实体 (E-LOG 日志) 无 form
+     动词（导入/导出不在词表）也无 TO，其 CRUD EO 的 role 就是该实体数据
+     的实际操作者。闸门若看不见这层，会拒绝生成器合法产出的 actor
+     (PT017 复盘 2026-12-14: PROC-248/249/250)。条件生效而非盲目并集——
+     与生成器「先 form_operator_roles 后 EO roles」的派生序严格同构，
+     L1 的 form-operator 窄语义不被稀释。
   3. structural_relations: composition + business_ownership parent
      inheritance (E-ATT → E-PROJ: attachments are attributes of the project
      form, so their operators are the project form's operators).
@@ -123,14 +131,17 @@ def entity_operator_set(model) -> dict:
     Precisely: an entity's form operators are its OWN create/edit roles
     (L1 permission ops); TO roles (L2) are a fallback ONLY for entities with
     no L1 form ops (core entities like E-SCORE whose form lives in TOs);
-    parent inheritance happens ONLY for entities with neither L1 nor L2
+    EO roles (L2b) fill entities with neither L1 nor L2 (组合/记录型实体如
+    E-LOG —— 生成器 _resolve_proc_actor 第 3 层的同源证据); parent
+    inheritance happens ONLY for entities with neither L1 nor L2 nor L2b
     (dependent entities like E-ATT). This is deliberately NOT a blind union —
     E-ORG→E-PROJ is composition business_ownership (机构拥有项目), but the
     机构's operator 系统管理员 must not bleed into 项目's form operators; E-ATT
     inherits only E-PROJ's OWN form operators (机构管理员/评审管理员), so a wrong
     actor like 附件/系统管理员 fails the gate. The generator's
-    form_operator_roles() follows the same order (create → form → TO → parent),
-    so every actor it produces is guaranteed to be in this set."""
+    form_operator_roles() follows the same order (create → form → TO → parent)
+    and _resolve_proc_actor appends EO roles as its layer 3, so every actor
+    it produces is guaranteed to be in this set."""
     names = _names_by_id(model)
     sets = {eid: set() for eid in names}
     # L1: form-op roles per entity
@@ -153,6 +164,22 @@ def entity_operator_set(model) -> dict:
     for eid in sets:
         if not sets[eid]:
             sets[eid].update(to_roles.get(eid, ()))
+    # L2b: EO roles — only where L1 and L2 are both empty. Mirrors the
+    # generator's _resolve_proc_actor layer 3 (同实体 EO role) so the gate
+    # accepts exactly the actors the generator legitimately produces
+    # (scaffold ot=7/8 probes pick actors from this layer for entities
+    # with no form ops and no TOs, e.g. E-LOG 日志管理员).
+    eo_roles: dict = {}
+    for _eo in model.get("entity_obligations") or []:
+        eid_ = _eo.get("entity")
+        r_ = _eo.get("role")
+        if isinstance(r_, list):
+            r_ = next((x for x in r_ if x), None)
+        if eid_ and r_ and r_ not in _SYSTEM_ROLES:
+            eo_roles.setdefault(eid_, []).append(r_)
+    for eid in sets:
+        if not sets[eid]:
+            sets[eid].update(eo_roles.get(eid, ()))
     # L3: parent inheritance — only where L1 and L2 are both empty
     parent = {eid: _ownership_parent(model, eid) for eid in names}
 

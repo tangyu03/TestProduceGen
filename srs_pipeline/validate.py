@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from .constants import (DIRECTIONS, LOCAL_LABEL, OP_CATEGORIES,
                         OWNERSHIP_BY_RELATION, PRECOND_TYPES, RESERVED_ROLES,
                         TRIGGER_PRIORITY, TRIGGER_SOURCES, XC_SOURCES)
-from .escape import find_forbidden, find_unescaped
+from .escape import find_forbidden, find_unescaped, esc
 
 # 分支穿透豁免词：分支维度 impact_scope 含这些词时，transitions 层可无 branch
 # 转换（纯计算/展示/筛选/查询型），BR 层仍须承载（INV-7 由 C20 硬校验）。
@@ -107,7 +107,8 @@ class Validator:
                   self.c25_inv_mirror_target_transition,
                   self.c26_inv_event_entity, self.c27_inv_event_coverage,
                   self.c28_inv_branch_br_hook, self.c29_inv_op_ref_entity,
-                  self.c30_inv_op_link, self.c31_inv_branch_tt_deviation):
+                  self.c30_inv_op_link, self.c31_inv_branch_tt_deviation,
+                  self.c33_flow_tables, self.c34_state_aliases):
             c()
         for c in (self.j01_landed_apis, self.j02_reference_resolution,
                   self.j03_single_birth, self.j04_first_occurrence_coverage,
@@ -2038,3 +2039,270 @@ class Validator:
                 f"P2 精确匹配将失败（走 all-values 兜底）",
                 "改写描述为动作词锚定形态（如「xxx转换（frm变为to）」），"
                 "使其唯一命中该维度实体的转换"))
+
+    def c33_flow_tables(self):
+        """C33：流程表行事实对账（first-appearance 相位推导的单一事实源）。
+
+        有状态转换必须有流程表（缺表 P2 fa 推导即硬错误，此处前置拦截）。
+        表内容规则：
+        ① 形状：row 为整数且严格递增（行序=文档行序，fa 秩按表序取）；
+        ② 列键：values 键 'E-XX.维度' 须命中已登记 (实体, 维度)；
+        ③ 取值覆盖：转换端点状态必须出现在其覆盖分支表的对应维度列
+           （端点缺行=转录缺口，fa 推导无法定位）；
+        ④ 动作覆盖：转换 action 必须出现在覆盖分支表的某行（fa 按动作定行）；
+        ⑤ 动作唯一：同分支表内同名 action 不得跨行（动作→行须为函数）；
+        ⑥ 分支对齐：表 branch ∈ 分支值∪{'default'}；分支专属转换的每个
+           表分支值都必须有对应表；
+        ⑦ 初态首行（warn）：维度列首个取值行应含 initial——分支入口态不同
+           （如测量审核入口=报名中）属合法差异，交人工裁决；
+        ⑧ 声明值无列（warn）：states 声明值在全部流程表中无任何列——未被
+           转换引用则惰性无害，被引用时由③升级为 error。
+
+        转换的分支覆盖判定：branch_values 为空＝共享（覆盖全部表）；非空时
+        与表分支值相交的值决定覆盖表（其他分支维度的值如「通过」不触发表
+        覆盖，转换仍属全表共享）。字符串比较两侧统一 esc（转换端点/动作
+        落盘为原文，流程表写入期已 esc）。"""
+        tables = self.m.flow_tables
+        # 流程分支值域：流程表 branch 所属的 BD 的全部值（表自身枚举的分支 +
+        # 同 BD 的兄弟值）。结果型 BD（报名审核结果/实验室审核结果/评分方式）
+        # 的值不是流程分支——其值不进 flow_expected，归属转换按全表共享处理。
+        bd_value_sets = [{b.get("value") for b in d.get("branches", [])
+                          if b.get("value")}
+                         for d in self.m.branch_dimensions]
+        all_bd_values = set().union(*bd_value_sets) if bd_value_sets else set()
+        table_branches = {ft.get("branch", "") for ft in tables}
+        if tables and table_branches - {"default"}:
+            expected_branches = set(table_branches)
+            for vs in bd_value_sets:
+                if vs & table_branches:
+                    expected_branches |= vs
+        elif tables:
+            expected_branches = {"default"}
+        else:
+            expected_branches = all_bd_values or {"default"}
+        table_by_branch = {}
+        for ft in tables:
+            br = ft.get("branch", "")
+            if br in table_by_branch:
+                self.report.error("C33", self._hint(
+                    f"流程表 branch={br!r}", "重复登记同名分支表",
+                    "每分支一张表，删除重复 add_flow_table"))
+                continue
+            table_by_branch[br] = ft
+        if self.m.transitions and not tables:
+            self.report.error("C33", self._hint(
+                "流程表", "有状态转换但 add_flow_table 零调用",
+                "从文档流程表逐行转录登记（add_flow_table(branch, rows, "
+                "source_ref)；values 只记该行新出现取值）；first-appearance "
+                "相位推导以行事实为单一事实源，缺表 P2 将硬错误"))
+            return
+        if not tables:
+            return
+        for br in expected_branches:
+            if br not in table_by_branch:
+                # 流程分支缺表：仅当存在归属该分支的转换时才是致命缺口
+                scoped = [t["id"] for t in self.m.transitions
+                          if br in (t.get("branch_values") or [])]
+                if scoped:
+                    self.report.error("C33", self._hint(
+                        f"流程表 branch={br!r}",
+                        f"该分支有专属转换 {scoped[:6]}"
+                        f"{'…' if len(scoped) > 6 else ''} 但无对应流程表",
+                        "补登记该分支的流程表，或将转换改为共享/调整 branch_values"))
+        # ①② 形状与列键
+        dim_keys = set(self.dims)
+        for ft in tables:
+            br = ft["branch"]
+            if br not in expected_branches:
+                self.report.error("C33", self._hint(
+                    f"流程表 branch={br!r}",
+                    f"不在分支值∪{{'default'}} 内（已知分支值 {sorted(expected_branches)}）",
+                    "branch 改为分支维度值；非分支文档传 'default'"))
+            rows = ft.get("rows") or []
+            prev = None
+            for r in rows:
+                row_no = r.get("row")
+                if not isinstance(row_no, int) or isinstance(row_no, bool):
+                    self.report.error("C33", self._hint(
+                        f"流程表[{br}] row={row_no!r}", "行号须为整数",
+                        "row 字段写文档行号（整数，严格递增）"))
+                    row_no = None
+                elif prev is not None and row_no <= prev:
+                    self.report.error("C33", self._hint(
+                        f"流程表[{br}] row={row_no}",
+                        f"行号非递增（前一行 {prev}）",
+                        "rows 按文档行序排列，fa 秩按表序取"))
+                prev = row_no
+                for k, vs in (r.get("values") or {}).items():
+                    ent, _, dim = str(k).partition(".")
+                    if (ent, dim) not in dim_keys:
+                        self.report.error("C33", self._hint(
+                            f"流程表[{br}] 行{row_no} 列键{k!r}",
+                            "未命中已登记 (实体, 维度)（实体 id 或维度名漂移）",
+                            "键写 add_entity 的 id + state_dimensions 的 "
+                            "dimension_name，如 'E-XM.项目状态'"))
+                if not (r.get("actions") or []):
+                    self.report.warn("C33", self._hint(
+                        f"流程表[{br}] 行{row_no}",
+                        "行无任何动作（fa 无法把动作锚到该行）",
+                        "补 actions（文档该行的动作短语；推断动作在 note 注明）"))
+        if not any(t.get("branch_values") for t in self.m.transitions):
+            pass  # 全共享文档：逐转换覆盖判定在下方执行
+        # ⑤ 同表动作跨行（逐表一次，独立于转换循环）
+        for ft in tables:
+            rows_map = {}
+            for r in ft.get("rows") or []:
+                for a in r.get("actions") or []:
+                    rows_map.setdefault(a, []).append(r.get("row"))
+            for a, rws in rows_map.items():
+                if len(set(rws)) > 1:
+                    self.report.error("C33", self._hint(
+                        f"流程表[{ft['branch']}] 动作[{a}]",
+                        f"同分支表内跨行出现（行 {rws}）",
+                        "动作→行须为函数（fa 按动作定行）；同格多动作合法，"
+                        "跨行同名须改用文档原词区分"))
+        # ③④⑥ 转换 ↔ 表对账
+        all_col_keys = set()
+        for ft in tables:
+            for r in ft.get("rows") or []:
+                all_col_keys.update((r.get("values") or {}).keys())
+        for t in self.m.transitions:
+            key = f"{t['entity']}.{t['dimension']}"
+            bvs = [v for v in (t.get("branch_values") or [])
+                   if v in expected_branches]
+            if bvs:
+                missing_tables = [v for v in bvs if v not in table_by_branch]
+                if missing_tables:
+                    self.report.error("C33", self._hint(
+                        f"转换 {t['id']}", f"分支值 {missing_tables} 无对应流程表",
+                        "补登记该分支流程表，或调整转换 branch_values"))
+                covering = [table_by_branch[v] for v in bvs
+                            if v in table_by_branch]
+            else:
+                covering = list(table_by_branch.values())
+            if not covering:
+                continue
+            if key not in all_col_keys:
+                # 叙述型维度（无任何流程表列）：fa 走动作步骤推导（P2），逐表
+                # 对账不适用——端点覆盖由 P2 缺生产者检查兜底。
+                continue
+            for ft in covering:
+                br = ft["branch"]
+                col_states = set()
+                action_rows = set()
+                for r in ft.get("rows") or []:
+                    action_rows.update(r.get("actions") or [])
+                    col_states.update((r.get("values") or {}).get(key) or [])
+                if not col_states:
+                    # 该维度在其他分支表有列、本分支表漏列（转录缺口）
+                    self.report.warn("C33", self._hint(
+                        f"流程表[{br}]", f"维度 {key!r} 有转换但本分支表无列",
+                        f"补 {key} 维度列（该维度在本分支流程表中的行）；"
+                        "fa 推导该分支将回退全局 map"))
+                    continue
+                for state in (t.get("from"), t.get("to")):
+                    if state is None:
+                        continue
+                    if esc(state) not in col_states:
+                        self.report.warn("C33", self._hint(
+                            f"流程表[{br}] 维度列 {key!r}",
+                            f"转换 {t['id']} 端点状态[{esc(state)}] 无行记录",
+                            f"若文档该分支表确实记载[{esc(state)}]则补行；"
+                            "确属叙述态（如进行中/已结束）则忽略——P2 按叙述"
+                            "步骤追加其 fa，S1 该分支缺值时回退全局 map"))
+                if esc(t.get("action", "")) not in action_rows:
+                    self.report.warn("C33", self._hint(
+                        f"流程表[{br}]", f"转换 {t['id']} 动作"
+                        f"[{esc(t.get('action', ''))}] 无行记录",
+                        "叙述动作（表格未列，如 再提交/审核预通知）属合法——"
+                        "其执行相位由 max(fa(from),fa(to)) 承载；若文档表格"
+                        "实际有此行则补 actions（推断动作在 note 注明依据）"))
+        # ⑦ 初态首行（warn 级：分支入口态差异属合法，人工裁决）
+        for ft in tables:
+            first_rows = {}
+            for r in ft.get("rows") or []:
+                for k in (r.get("values") or {}):
+                    if k not in first_rows:
+                        first_rows[k] = r
+            for k, r in first_rows.items():
+                d = self.dims.get(tuple(str(k).split(".", 1)))
+                if d and d.get("initial") and \
+                        esc(d["initial"]) not in (r.get("values") or {}).get(k, []):
+                    self.report.warn("C33", self._hint(
+                        f"流程表[{ft['branch']}] 维度列 {k!r} 首行",
+                        f"不含初态[{esc(d['initial'])}]（首行为"
+                        f" {list((r.get('values') or {}).get(k, []))}）",
+                        "初态出生行应记入首个取值行；分支入口态确实不同"
+                        "（如平行流程直达报名中）则复核后忽略本告警"))
+        # ⑧ 声明值无列（warn，仅表列维度——叙述型维度的 fa 走动作步骤推导，
+        # 其状态由 P2 缺生产者检查兜底，不在此对账）
+        all_cols = {}
+        for ft in tables:
+            for r in ft.get("rows") or []:
+                for k, vs in (r.get("values") or {}).items():
+                    all_cols.setdefault(k, set()).update(vs)
+        for (ent, dim), d in self.dims.items():
+            k = f"{ent}.{dim}"
+            if k not in all_cols:
+                continue
+            col = all_cols[k]
+            for s in d.get("states", []):
+                sv = s["value"] if isinstance(s, dict) else s
+                if esc(sv) not in col:
+                    self.report.warn("C33", self._hint(
+                        f"维度 {k}", f"声明状态[{esc(sv)}] 在全部流程表无列",
+                        "叙述态（如进行中/已结束/已批准）合法——P2 按叙述步骤"
+                        "追加其 fa；若文档表格实际记载则补行"))
+
+    def c34_state_aliases(self):
+        """C34：状态别名声明对账（解释层声明，转录层不动）。
+
+        ① (entity, dimension) 必须是已声明维度；② alias ≠ canonical 且两端
+        均在该维度 states 清单内（转录忠实的前提——别名值必须先被照录）；
+        ③ alias 值应实际出现在转录中（流程表列或该维度转换端点），零出现
+        的声明是悬空解释（warn）。"""
+        for sa in self.m.state_aliases:
+            ent, dim = sa["entity"], sa["dimension"]
+            alias, canonical = sa["alias"], sa["canonical"]
+            d = self.dims.get((ent, dim))
+            if d is None:
+                self.report.error("C34", self._hint(
+                    f"state_alias[{ent}.{dim}] {alias!r}→{canonical!r}",
+                    "实体/维度未声明",
+                    "add_state_alias 的 entity/dimension 必须指向已登记实体的"
+                    "已声明状态维度"))
+                continue
+            states = {s["value"] if isinstance(s, dict) else s
+                      for s in d.get("states", [])}
+            if alias == canonical:
+                self.report.error("C34", self._hint(
+                    f"state_alias[{ent}.{dim}]",
+                    f"alias 与 canonical 同值（{alias!r}）",
+                    "别名声明表达「A 并入 B」的合并解释，两端必须不同"))
+            for v, role in ((alias, "alias"), (canonical, "canonical")):
+                if v not in states:
+                    self.report.error("C34", self._hint(
+                        f"state_alias[{ent}.{dim}] {alias!r}→{canonical!r}",
+                        f"{role} [{v!r}] 不在该维度 states 清单内",
+                        "转录层须先忠实照录文档原值（states 清单含两值），"
+                        "解释合并才由别名声明表达"))
+            # ③ 悬空声明检查：alias 应在转录（流程表列/转换端点）实际出现
+            appears = False
+            for ft in self.m.flow_tables:
+                for r in ft.get("rows") or []:
+                    if alias in (r.get("values") or {}).get(f"{ent}.{dim}", []):
+                        appears = True
+                        break
+                if appears:
+                    break
+            if not appears:
+                appears = any(
+                    (t.get("entity"), t.get("dimension")) == (ent, dim)
+                    and alias in (t.get("from"), t.get("to"))
+                    for t in self.m.transitions)
+            if not appears:
+                self.report.warn("C34", self._hint(
+                    f"state_alias[{ent}.{dim}] {alias!r}",
+                    "别名值在流程表列与转换端点均无出现",
+                    "转录未照录该值而声明并入——声明悬空；核对文档原格，"
+                    "确无此值则删除本声明"))

@@ -45,7 +45,7 @@ ROUTING_TABLE = {
     "V05": {"stage": "S4", "files": ["nodes/s4_multi_instance.py", "nodes/s0_topology.py"],
             "hint": "维度组合爆炸：实例化前用 dimension_constraints 做可达性剪枝"},
     "V08": {"stage": "S0", "files": ["nodes/s0_topology.py", "nodes/s2_sorting.py"],
-            "hint": "相位映射错误：终态=最大相位，沿迁移相位不倒退"},
+            "hint": "相位映射错误：phase_mapping 与流程表 fa 复算不一致，或转换执行相位低于 max(fa[from],fa[to]) 锚"},
     "V09": {"stage": "S4", "files": ["nodes/s4_multi_instance.py"],
             "hint": "多实例无差别复制：相同 (givens,when,thens) 合并；单例实体不复制"},
     "V10": {"stage": "P2", "files": ["context/generate_obligation_model.py", "prompts/s0_prompt.py"],

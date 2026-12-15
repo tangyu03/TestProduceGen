@@ -97,55 +97,6 @@ def _normalize_dim_list(dimensions_field) -> dict:
     return out
 
 
-def _derive_phase_mapping_from_states(dim_info: dict) -> dict[str, int] | None:
-    """Derive a phase mapping from the `states` list order when no explicit
-    `phase_mapping` is present.
-
-    The `states` list in state_info is declared in business progression order
-    (e.g. ['待选入','已选入','待评审','评审中','待归档','已归档']). Using the
-    list index as the phase gives a correct monotonic mapping that respects
-    both cyclic state machines (e.g. E-ORG 合格→不合格→试用→合格, where the
-    states list ['合格','不合格','试用'] yields 合格=0, 不合格=1, 试用=2) and
-    linear chains (E-SCORE 未保存→已保存→已提交 → 0/1/2).
-
-    Terminal-state pinning: all declared `terminal` states are remapped to the
-    SAME maximum phase. This aligns with case_spec.phase_mapping.reference
-    (e.g. E-PLAN terminals 结束/超时结束/取消结束 all → P5) and satisfies the
-    V08 "terminal state must be at max phase" rule. Without this pin, the
-    raw indices would give 结束=6, 超时结束=7, 取消结束=8 — three different
-    phases for states that semantically represent the same lifecycle end.
-    """
-    if not isinstance(dim_info, dict):
-        return None
-    states = dim_info.get('states')
-    if not isinstance(states, list) or not states:
-        return None
-    pm: dict[str, int] = {}
-    for idx, s in enumerate(states):
-        if isinstance(s, str) and s:
-            pm[s] = idx
-    if not pm:
-        return None
-
-    # Pin all terminal states to the same max phase.
-    # The max is the highest index among non-terminal states, OR
-    # (if all states are terminal) the highest index overall.
-    terminals = dim_info.get('terminal')
-    if isinstance(terminals, list):
-        term_set = {s for s in terminals if isinstance(s, str) and s}
-        if term_set:
-            non_terminal_phases = [p for s, p in pm.items() if s not in term_set]
-            if non_terminal_phases:
-                # +1: terminals are one phase beyond the last non-terminal
-                terminal_phase = max(non_terminal_phases) + 1
-            else:
-                terminal_phase = max(pm.values())
-            for s in term_set:
-                if s in pm:
-                    pm[s] = terminal_phase
-    return pm
-
-
 def _get_explicit_phase_mapping(state_info: dict | None, entity: str, dim: str) -> dict[str, int] | None:
     """V08 fix: read authoritative phase_mapping from state_info.
 
@@ -173,10 +124,6 @@ def _get_explicit_phase_mapping(state_info: dict | None, entity: str, dim: str) 
         pm = dim_info.get('phase_mapping')
         if isinstance(pm, dict) and pm:
             return {str(k): int(v) for k, v in pm.items() if isinstance(v, (int, float))}
-        # No explicit phase_mapping → derive from `states` list order
-        derived = _derive_phase_mapping_from_states(dim_info)
-        if derived:
-            return derived
 
     # Layout B (P2 list): state_info[entity].dimensions = [{dimension_name, states, ...}]
     dimensions = _normalize_dim_list(ent.get('dimensions'))
@@ -185,10 +132,6 @@ def _get_explicit_phase_mapping(state_info: dict | None, entity: str, dim: str) 
         pm = dim_info.get('phase_mapping')
         if isinstance(pm, dict) and pm:
             return {str(k): int(v) for k, v in pm.items() if isinstance(v, (int, float))}
-        # No explicit phase_mapping → derive from `states` list order
-        derived = _derive_phase_mapping_from_states(dim_info)
-        if derived:
-            return derived
 
     # Layout C (legacy dict): state_info[entity].dimensions[dim] = {...}
     if isinstance(ent.get('dimensions'), dict):
@@ -198,9 +141,6 @@ def _get_explicit_phase_mapping(state_info: dict | None, entity: str, dim: str) 
             pm = dim_info.get('phase_mapping')
             if isinstance(pm, dict) and pm:
                 return {str(k): int(v) for k, v in pm.items() if isinstance(v, (int, float))}
-            derived = _derive_phase_mapping_from_states(dim_info)
-            if derived:
-                return derived
 
     return None
 
@@ -264,139 +204,6 @@ def _build_state_pos(state_info: dict | None) -> dict:
             if d:
                 pos[(ent, dim_name)] = d
     return pos
-
-
-def _longest_path_remap(pm: dict, edges: list[tuple[str, str]]) -> dict[str, int] | None:
-    """F1b: forward 边相位倒退时沿边做最长路径重导；无违例/不可重导返回 None。
-
-    松弛语义 (+1/边) 与 V08 的 BFS 派生同构 (STRICT_FORWARD: forward 必须
-    严格递增)。收敛失败 (forward 环) 返回 None 保持原值——宁可不修不写进
-    膨胀值。forward 不可达的状态 (仅经 backward/lateral 到达的回退态) 保持
-    P2 原值的相对位 (减去原映射最小值)。
-    """
-    states = set(pm)
-    inner = [(f, t) for f, t in edges if f in states and t in states]
-    if not inner:
-        return None
-    if all(int(pm[t]) >= int(pm[f]) for f, t in inner):
-        return None  # 已单调, 零扰动
-    pos: dict[str, int] = {s: 0 for s in states}
-    converged = False
-    for _ in range(len(states) + 1):
-        changed = False
-        for f, t in inner:
-            if pos[t] < pos[f] + 1:
-                pos[t] = pos[f] + 1
-                changed = True
-        if not changed:
-            converged = True
-            break
-    if not converged:
-        return None
-    base = min(int(v) for v in pm.values())
-    reached = {t for _, t in inner}
-    sources = {f for f, _ in inner}
-    for s in states:
-        # keeper 只保护"纯回退/侧挂目标"——无前向出边、forward 不可达的
-        # 终结态 (如 已还样/无需还样)，保持 P2 原值相对位。链头 (无前向
-        # 入边、有前向出边, 如 待核查) 不保护：必须留在松弛位 0，否则与
-        # 后继同相，forward 边失去严格递增 (V08 STRICT_FORWARD)。
-        if s not in reached and s not in sources:
-            pos[s] = max(pos.get(s, 0), int(pm[s]) - base)
-    return {s: int(p) for s, p in pos.items()}
-
-
-def _monotone_normalize_state_info(cm: dict, warnings: list[str]) -> None:
-    """F1b (2026-12-09): P2 显式相位映射的单调性守卫——违例时最长路径重导。
-
-    P2 写入 state_info 的 phase_mapping / phase_mapping_by_branch 此前被
-    spec-first 逐字采纳、无校验。当映射自身非单调 (forward 边相位倒退, 如
-    E-XM.样品状态 能力验证分支 待核查:2 > 已核查:1) 时:
-      - S3 Guard 1 (_proc_is_back_edge) 把 forward 边判成回退边剔除, 状态
-        生产者缺失 → 下游 given 悬空 (实测簇1: PROC-088/089 先于 093/094);
-      - V08 STRICT_FORWARD 对同一状态机报相位倒退 blocker。
-
-    在 S0 入口原地修正 _context.state_info——S3 state_pos、S0 spec-first
-    采纳、S1 相位查询共用同一份表, 单一修复点全链路生效。豁免语义与 V08
-    一致: direction ∈ {backward, lateral, resume, self} 跳过, `$` 动态目标
-    跳过; 分支映射只按归属分支的边 (+无分支共享边) 校验, 不串分支。
-    """
-    ctx = cm.get('_context') if isinstance(cm, dict) else None
-    state_info = (ctx or {}).get('state_info')
-    if not isinstance(state_info, dict) or not state_info:
-        return
-    tos = cm.get('transition_obligations', []) or []
-
-    by_ed: dict[tuple, list[dict]] = {}
-    for to in tos:
-        if isinstance(to, dict) and to.get('entity') and to.get('dimension'):
-            by_ed.setdefault((to['entity'], to['dimension']), []).append(to)
-
-    for (ent, dim), dim_tos in by_ed.items():
-        shared_fwd: list[tuple[str, str]] = []
-        fwd_by_branch: dict[str, list[tuple[str, str]]] = {}
-        for to in dim_tos:
-            f = str(to.get('from') or '').strip()
-            t = str(to.get('to') or '').strip()
-            if not f or not t or f == t or f.startswith('$') or t.startswith('$'):
-                continue
-            if str(to.get('direction') or 'forward').strip().lower() in (
-                    'backward', 'lateral', 'resume', 'self'):
-                continue
-            edge = (f, t)
-            bvs = to.get('branch_values') or []
-            if isinstance(bvs, list) and bvs:
-                for b in bvs:
-                    fwd_by_branch.setdefault(str(b), []).append(edge)
-            else:
-                shared_fwd.append(edge)
-
-        # 布局遍历: 全局 phase_mapping + 每分支 phase_mapping_by_branch,
-        # 拿原 dict 引用以便原地改写 (下游 _build_state_pos/_get_explicit_* 共享)。
-        info = state_info.get(ent)
-        if not isinstance(info, dict):
-            continue
-        dim_infos: list[dict] = []
-        d0 = info.get(dim)
-        if isinstance(d0, dict):
-            dim_infos.append(d0)
-        normalized = _normalize_dim_list(info.get('dimensions'))
-        if dim in normalized and normalized[dim] not in dim_infos:
-            dim_infos.append(normalized[dim])
-        legacy = info.get('dimensions')
-        if isinstance(legacy, dict) and isinstance(legacy.get(dim), dict) \
-                and legacy[dim] not in dim_infos:
-            dim_infos.append(legacy[dim])
-        for d in dim_infos:
-            slots: list[tuple[dict, str | None]] = []
-            pm = d.get('phase_mapping')
-            if isinstance(pm, dict) and pm:
-                slots.append((pm, None))
-            pmb = d.get('phase_mapping_by_branch')
-            if isinstance(pmb, dict):
-                for b, bpm in pmb.items():
-                    if isinstance(bpm, dict) and bpm:
-                        slots.append((bpm, str(b)))
-            for mapping, branch in slots:
-                edges = list(shared_fwd)
-                if branch is not None:
-                    edges += fwd_by_branch.get(branch, [])
-                else:
-                    for extra in fwd_by_branch.values():
-                        edges += extra
-                repaired = _longest_path_remap(mapping, edges)
-                if repaired is None:
-                    continue
-                where = f"{ent}.{dim}" + (f"[{branch}]" if branch else "")
-                before = {s: mapping[s] for s in sorted(mapping)}
-                mapping.clear()
-                mapping.update({s: repaired[s] for s in sorted(repaired)})
-                # 警告里的 repaired 同样按键序格式化——_longest_path_remap 的
-                # 返回 dict 插入序随内部集合迭代序漂移，值不变仅序漂移
-                repaired_view = {s: repaired[s] for s in sorted(repaired)}
-                warnings.append(
-                    f"S0 相位单调性重导: {where} forward 边相位倒退 "
-                    f"{before} → {repaired_view}")
 
 
 # Domain-constant maps (truly invariant across projects)
@@ -1197,322 +1004,20 @@ def _derive_phase_table(primary: str, tos: list[dict], cos: list[dict],
         }
     # ── End V08 fix ────────────────────────────────────────────────
 
-    # Fallback: BFS longest-path derivation (legacy behavior, only
-    # triggered when no explicit phase_mapping is available).
-    if not primary_tos:
-        phase_names = ['P0']
-        return {
-            'primary_entity': primary,
-            'primary_dimension': primary_dimension,
-            'state_to_phase': state_to_phase,
-            'phase_names': phase_names,
-            'phase_count': 1,
-        }
+    # ── first-appearance 语义（第一性原理重构）：无显式相位映射即硬错误 ──
+    # P2 的 fa 推导以流程表行事实为单一事实源，phase_mapping 缺失说明 P2
+    # 未跑或 P1 缺 flow_tables——静默回退 BFS/声明序会让旧生命周期语义复活
+    # （BFS 最长路 + lateral 继承 + 终端拉满在报名退回等同格斜杠对上互相
+    # 打架）。明确失败并指路，不允许任何推导回退。
+    raise RuntimeError(
+        f"S0 相位表硬错误: {primary}.{primary_dimension} 无显式 "
+        f"phase_mapping（state_info 布局 A/B/C 均未命中）。"
+        f"first-appearance 语义下禁止 BFS/声明序回退——请确认 P2 已生成"
+        f" _context.state_info.phase_mapping（P1 须含"
+        f" state_and_flow.flow_tables，见 C33）。"
+    )
 
-    # Classify edges: forward vs rollback
-    # Rollback detection: based on ACTION TEXT keywords, NOT traits.
-    # traits=['rollback'] in coverage_model marks any transition involved
-    # in rollback flow — including re-submit edges (报名退回→报名待审核)
-    # which are actually FORWARD edges back to normal flow.
-    #
-    # True rollback edges have action containing 退回/驳回 AND go from a
-    # "normal" state to a "sent back" state (e.g. 报名待审核→报名退回).
-    # Re-submit edges (报名退回→报名待审核) are forward and must NOT be
-    # classified as rollback, otherwise the forward graph breaks.
-    #
-    # v29 #22: edge classification uses _classify_edge_type (multi-signal fusion)
-    # instead of keyword-only _is_rollback/_is_resubmit.
-    # Structured signals (terminal, risk_traits, branch_path) take priority
-    # over keyword fallback. See _classify_edge_type for details.
-    # Keywords preserved as fallback for projects without structured annotations.
-    rollback_keywords = {'退回', '驳回', '撤销', '退款', '暂停', '取消'}  # fallback only
-    resubmit_keywords = {'重新提交', '修改后', '重新发起', '重启', '恢复'}  # fallback only
 
-    # Resolve terminal states from state_info (for _classify_edge_type)
-    # v29 #24g: only use primary_dimension's terminals, not all dimensions
-    # (otherwise a secondary dim with empty terminal overwrites the primary's)
-    _primary_terminals: set[str] = set()
-    if state_info and isinstance(state_info, dict):
-        si_ent = state_info.get(primary, {})
-        if isinstance(si_ent, dict):
-            # Only get terminals from primary_dimension (already selected above)
-            # state_info 三形态统一归一（Layout B dimensions 列表），否则读不到 terminal
-            dim_field = si_ent.get('dimensions') if isinstance(si_ent.get('dimensions'), (list, dict)) else si_ent
-            dim_info = _normalize_dim_list(dim_field).get(primary_dimension, {})
-            if isinstance(dim_info, dict):
-                term = dim_info.get('terminal', [])
-                if isinstance(term, list):
-                    _primary_terminals = {s.strip() for s in term if isinstance(s, str) and s.strip()}
-
-    def _edge_type(to_obj: dict) -> str:
-        """Classify edge using multi-signal fusion (v29 #22)."""
-        f = to_obj.get('from')
-        t = to_obj.get('to')
-        f = f.strip() if isinstance(f, str) else (f if f else '')
-        t = t.strip() if isinstance(t, str) else (t if t else '')
-        return _classify_edge_type(to_obj, f, t, _primary_terminals)
-
-    # Build state order from state_info states list, if available.
-    # state_info 三形态统一经 _normalize_dim_list 归一——否则 Layout B 的
-    # dimensions 列表读不到 states，state_order 恒空，回归边剔除(G0.3/I14)
-    # 与背边检测全部退化为空序兜底。只取 primary_dimension。
-    state_order: dict[str, int] = {}
-    if state_info and primary in state_info:
-        si_ent = state_info.get(primary, {})
-        if isinstance(si_ent, dict):
-            dim_field = si_ent.get('dimensions') if isinstance(si_ent.get('dimensions'), (list, dict)) else si_ent
-            dim_info = _normalize_dim_list(dim_field).get(primary_dimension)
-            if isinstance(dim_info, dict):
-                for idx, s in enumerate(dim_info.get('states', []) or []):
-                    if isinstance(s, str) and s and s not in state_order:
-                        state_order[s] = idx
-
-    # Build forward graph (excluding rollback AND resubmit edges) and rollback list
-    forward_graph: dict[str, list[str]] = defaultdict(list)
-    forward_predecessors: dict[str, list[str]] = defaultdict(list)  # state → [forward predecessors]
-    rollback_edges: list[tuple[str, str]] = []  # (from, to) for rollback edges
-    resubmit_edges: list[tuple[str, str]] = []  # v29 #21b: (from, to) for resubmit edges
-    all_states = set()
-    initial_states = set()
-    in_degree: dict[str, int] = defaultdict(int)
-
-    for to in primary_tos:
-        f = to.get('from')
-        t = to.get('to')
-        f = f.strip() if isinstance(f, str) else (f if f else '')
-        t = t.strip() if isinstance(t, str) else (t if t else '')
-        if t:
-            all_states.add(t)
-        if f:
-            all_states.add(f)
-            if t:
-                et = _edge_type(to)
-                if et == 'side_effect':
-                    rollback_edges.append((f, t))
-                elif et == 'resubmit':
-                    resubmit_edges.append((f, t))
-                else:  # forward
-                    # Fix-4d: skip self-loops (f == t) — they don't carry
-                    # phase progression and create false cycles.
-                    if f == t:
-                        pass  # ignore self-loop in forward graph
-                    # G0.3/I14: also skip edges where to_state is earlier in
-                    # business progression than from_state (regression edges).
-                    # This prevents T-007a (待归档→已选入) and similar
-                    # backward-looking transitions from breaking the forward
-                    # DAG and collapsing phases.
-                    elif state_order and f in state_order and t in state_order and state_order[t] <= state_order[f]:
-                        rollback_edges.append((f, t))  # treat as rollback to preserve forward progression
-                    elif t not in forward_graph[f]:
-                        # v29 #25c: deduplicate forward edges — multiple branch
-                        # variants of the same transition (e.g. T-PROJ-007a×10)
-                        # produce the same (from, to) edge. Without dedup,
-                        # in_degree gets inflated (e.g. in_degree[已选入]=15
-                        # instead of 2), breaking BFS longest-path computation.
-                        forward_graph[f].append(t)
-                        forward_predecessors[t].append(f)
-                        in_degree[t] = in_degree.get(t, 0) + 1
-        elif t:
-            initial_states.add(t)
-
-    for s in all_states:
-        if s not in in_degree:
-            in_degree[s] = 0
-
-    # v29 #24b: detect cycles in forward_graph and reclassify
-    # "back to earlier state" edges as side_effect.
-    # Strategy: compute topological order, then any edge going from
-    # higher order to lower order is a "back edge" → reclassify as side_effect.
-    # This preserves the main forward chain while breaking cycles.
-    import networkx as nx
-    G_forward = nx.DiGraph()
-    for f, targets in forward_graph.items():
-        for t in targets:
-            G_forward.add_edge(f, t)
-    if not nx.is_directed_acyclic_graph(G_forward):
-        # Has cycles — compute approximate topological order
-        # (ignoring cycle edges) to determine which edges are "back edges"
-        # Use DFS to find back edges
-        edges_to_remove = set()
-        try:
-            cycles = list(nx.simple_cycles(G_forward))
-        except Exception:
-            cycles = []
-        # For each cycle, the back edge is the one where to_state is
-        # EARLIER in business progression than from_state (i.e., it
-        # "goes back" to an earlier stage).
-        # Use state_info.states order if available to determine which
-        # state is "earlier". If not available, use the cycle order:
-        # the back edge is the one where to_state appears BEFORE
-        # from_state in the cycle (closing the loop).
-        # Get state order from state_info (passed to _derive_phase_table)
-        # v29 #24h: ONLY use primary_dimension's state order (not all dims)
-        state_order: dict[str, int] = {}
-        si_for_order = {}
-        if state_info and primary in state_info:
-            si_for_order = state_info[primary]
-        if isinstance(si_for_order, dict):
-            # Only use primary_dimension's states for ordering.
-            # 同上方 Spot：Layout B 的 dimensions 列表必须归一，否则 state_order
-            # 恒空 → 环形主状态机背边检测退化为 (cyc[-1], cyc[0]) 兜底（空序退化）。
-            dim_field = si_for_order.get('dimensions') if isinstance(si_for_order.get('dimensions'), (list, dict)) else si_for_order
-            dim_info_order = _normalize_dim_list(dim_field).get(primary_dimension, {})
-            if isinstance(dim_info_order, dict):
-                for i, s in enumerate(dim_info_order.get('states', []) or []):
-                    if isinstance(s, str) and s and s not in state_order:
-                        state_order[s] = i
-
-        for cyc in cycles:
-            if len(cyc) < 2:
-                continue
-            # Find the back edge: the edge where to_state has LOWER
-            # state_order than from_state (i.e., goes back to earlier state)
-            back_edge = None
-            for j in range(len(cyc)):
-                f = cyc[j]
-                t = cyc[(j + 1) % len(cyc)]
-                if f in state_order and t in state_order:
-                    if state_order[t] <= state_order[f]:
-                        back_edge = (f, t)
-                        break
-            if not back_edge:
-                # Fallback: use cycle's last→first edge
-                back_edge = (cyc[-1], cyc[0])
-            edges_to_remove.add(back_edge)
-        # Move these edges from forward_graph to a separate list
-        # v29 #25g: cycle-removed edges are NOT rollback edges — they're
-        # "conditional regression" edges (e.g. 待归档→已选入 when 评级合格).
-        # Adding them to rollback_edges causes rollback post-processing
-        # to overwrite BFS-correct phases with wrong values.
-        # Instead, just remove them from forward_graph without rollback processing.
-        new_forward = defaultdict(list)
-        removed_count: dict[str, int] = defaultdict(int)
-        for f, targets in forward_graph.items():
-            for t in targets:
-                if (f, t) in edges_to_remove:
-                    # Don't add to rollback_edges — just drop
-                    removed_count[t] += 1
-                else:
-                    if t not in new_forward[f]:
-                        new_forward[f].append(t)
-        # Adjust in_degree by actual removed count
-        for t, cnt in removed_count.items():
-            in_degree[t] = max(0, in_degree.get(t, 0) - cnt)
-        forward_graph = new_forward
-        # Rebuild forward_predecessors
-        forward_predecessors = defaultdict(list)
-        for f, targets in forward_graph.items():
-            for t in targets:
-                forward_predecessors[t].append(f)
-
-    # v29 #24j: recompute in_degree from deduplicated forward_graph
-    # (forward_graph was deduplicated by `if t not in new_forward[f]`,
-    # but in_degree was not adjusted to match. This caused BFS to
-    # never dequeue nodes because remaining_in never reached 0.)
-    in_degree = defaultdict(int)
-    for f, targets in forward_graph.items():
-        for t in targets:
-            in_degree[t] += 1
-    for s in all_states:
-        if s not in in_degree:
-            in_degree[s] = 0
-
-    # Longest-path BFS on forward edges only
-    phase_map: dict[str, int] = {s: 0 for s in initial_states}
-    queue = deque([s for s in all_states if in_degree.get(s, 0) == 0])
-    remaining_in = dict(in_degree)
-
-    while queue:
-        node = queue.popleft()
-        if node not in phase_map:
-            phase_map[node] = 0
-        for nxt in forward_graph.get(node, []):
-            phase_map[nxt] = max(phase_map.get(nxt, 0), phase_map[node] + 1)
-            remaining_in[nxt] = remaining_in.get(nxt, 1) - 1
-            if remaining_in.get(nxt, 0) <= 0:
-                queue.append(nxt)
-
-    for s in all_states:
-        if s not in phase_map:
-            phase_map[s] = 0
-
-    # v29 #4: Force-pin declared initial state to P0.
-    # state_info.initial is the authoritative "entry of the primary entity"
-    # signal. If it accidentally picked up a +1 (e.g. via a re-submit edge
-    # that loops back to the initial state), unconditionally reset to P0.
-    # This also makes the entry invariant explicit rather than implicit.
-    if declared_initial_state and declared_initial_state in phase_map:
-        if phase_map[declared_initial_state] != 0:
-            phase_map[declared_initial_state] = 0
-
-    # Fix-4b: Terminal-state phase pinning.
-    # state_info.terminal declares business-end states (e.g. E-PLAN: 结束,
-    # 超时结束, 取消结束). These should map to the MAXIMUM phase, not to
-    # from_state.phase+1 — because they represent the end of the lifecycle,
-    # regardless of which earlier state the cancellation/timeout originated
-    # from. Without this pin, "取消结束" (from 已建立 P0 → 取消结束) gets
-    # assigned P1 instead of P5, placing terminal procedures at the start
-    # of the test execution order.
-    if _primary_terminals:
-        # Compute provisional max from non-terminal states first
-        non_terminal_phases = [p for s, p in phase_map.items()
-                                if s not in _primary_terminals]
-        provisional_max = max(non_terminal_phases) if non_terminal_phases else 0
-        for term_state in _primary_terminals:
-            if term_state in phase_map:
-                # Pin terminal to provisional_max (do NOT use the terminal's
-                # own phase in computing max — that would create a feedback
-                # loop where multiple terminals inflate each other).
-                phase_map[term_state] = provisional_max
-
-    # Apply rollback rule: rollback target's phase = rollback source's
-    # "normal predecessor" phase.
-    #
-    # "Normal predecessor" = forward predecessor that is NOT itself a
-    # rollback target.  This excludes re-submit edges (e.g. 报名退回→报名待审核)
-    # which would create circular dependencies.
-    #
-    # Examples:
-    #   报名待审核(P1) → 报名退回(rollback):
-    #     normal preds of 报名待审核 = [] (only pred is 报名退回, a rollback target)
-    #     → 报名退回 = 报名待审核's phase = P1 (same as source)
-    #
-    #   结果已提交(P4) → 结果退回修改(rollback):
-    #     normal preds of 结果已提交 = [结果待提交(P3)] (结果退回修改 is also a pred but it's a rollback target)
-    #     → 结果退回修改 = 结果待提交's phase = P3 (one phase back)
-    #
-    # This matches business intuition: rollback puts you back to the phase
-    # BEFORE the rollback source's current stage.
-    rollback_target_states = {tgt for _, tgt in rollback_edges}
-
-    for src, tgt in rollback_edges:
-        # Find normal (non-rollback-target) forward predecessors of src
-        normal_preds = [
-            p for p in forward_predecessors.get(src, [])
-            if p not in rollback_target_states
-        ]
-        if normal_preds:
-            pred_phases = [phase_map.get(p, 0) for p in normal_preds]
-            phase_map[tgt] = min(pred_phases)
-        else:
-            # No normal predecessor — source is entry or only reachable via
-            # re-submit cycle.  Rollback target = source's phase.
-            phase_map[tgt] = phase_map.get(src, 0)
-
-    max_phase = max(phase_map.values()) if phase_map else 0
-    phase_names = [f'P{i}' for i in range(max_phase + 1)]
-
-    state_to_phase = {primary_dimension: phase_map}
-    state_to_phase = _enrich_primary_sub_dims(
-        primary, primary_dimension, state_info, state_to_phase, include_sub_dims)
-
-    return {
-        'primary_entity': primary,
-        'primary_dimension': primary_dimension,
-        'state_to_phase': state_to_phase,
-        'phase_names': phase_names,
-        'phase_count': max_phase + 1,
-    }
 
 
 def _classify_state_types(tos: list[dict], primary: str) -> dict[str, dict[str, dict[str, str]]]:
@@ -3200,20 +2705,10 @@ def _resolve_ve_phases(
         if orig:
             ve_originals.add(orig)
     for orig_ent in ve_originals:
-        # Check if we need to (re)compute
-        need_compute = False
-        if orig_ent not in dep_state_phase_map:
-            need_compute = True
-        elif orig_ent in dep_state_phase_map:
-            # Check if all phases are 0 (might need recompute)
-            all_zero = True
-            for dim_map in dep_state_phase_map[orig_ent].values():
-                for p in dim_map.values():
-                    if p != 0:
-                        all_zero = False
-                        break
-            if all_zero:
-                need_compute = True
+        # 仅在 original_entity 缺相位图时补算一次。全零重算已退役
+        # （first-appearance 语义）：均匀 fa map（如 E-USER {正常0,锁定0}）
+        # 是合法推导——动作步骤序锁定两态同秩出生，全零不等于推导失败。
+        need_compute = orig_ent not in dep_state_phase_map
         if need_compute:
             orig_tos = [to for to in tos if to.get('entity') == orig_ent]
             if orig_tos:
@@ -3608,12 +3103,10 @@ def s0_topology_node(state: AgentState) -> dict:
     raw = cm_data.get('coverage_model')
     coverage_model = raw if raw is not None else cm_data
 
-    # F1b (2026-12-09): P2 显式相位映射单调性归一——在一切消费之前原地修正
-    # state_info。P2 的 phase_mapping[_by_branch] 曾被 spec-first 逐字采纳且
-    # 无校验, 分支视图自身非单调时 S3 Guard 1 把 forward 边判成回退边剔除
-    # (状态生产者缺失 → 下游 given 悬空), V08 STRICT_FORWARD 亦报 blocker。
-    # 归一后 S3 state_pos / S0 spec-first / S1 相位查询统一拿到单调刻度。
-    _monotone_normalize_state_info(coverage_model, warnings)
+    # F1b 单调性归一已退役（first-appearance 语义）：fa 映射按流程表行秩
+    # 构建，同格斜杠对共享秩（如 报名待审核0/已撤销0、报名退回1/报名成功1），
+    # 「forward 边相位倒退」是 fa 下的合法再生产边（max(fa_from,fa_to) 承载
+    # 执行相位），不再由 S0 原地重导摧毁单一事实源。
 
     # 协同角色（glm5pr §1.3 collaborative）归一化：role 为 list（多角色按审批顺序
     # 共同执行，如批量审核由技术主管/授权签字人/实验室负责人）时，取首个执行者
