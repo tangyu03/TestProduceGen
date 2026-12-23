@@ -1,0 +1,217 @@
+{
+  "verdict": "pass",
+  "skeleton_pass": true,
+  "blocker_failures": 0,
+  "warning_failures": 1,
+  "checks": [
+    {
+      "check_id": "V01",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S3",
+      "suspected_files": [
+        "nodes/s3_dependency.py",
+        "tools/graph_algo.py"
+      ],
+      "note": "依赖图健康检查通过：无悬空引用、无依赖环、依赖相位单调（所有 proc 的 phase ≥ 其依赖的 phase）"
+    },
+    {
+      "check_id": "V02",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S3",
+      "suspected_files": [
+        "nodes/s3_dependency.py",
+        "prompts/s1_prompt.py"
+      ],
+      "note": "守卫极性检查通过：无 guard_policies 被触发（所有 proc 的 givens 均未命中任何 guard 的 when_given_matches 条件），无违规项"
+    },
+    {
+      "check_id": "V03",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "动作归属检查通过：跨实体级联均使用 indirect_via，未直接操作从动实体"
+    },
+    {
+      "check_id": "V04",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P2",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/field_validation.py"
+      ],
+      "note": "case_spec readonly 字段证据 5 条不参与字段级保护(AI 生成未确认、含误标；见代码注释): ['内置用户（审计管理员、系统管理员、评审管理员、评审助理）', '打分权重配置表', '打分规则（评分细则）表', '角色（6个内置角色）', '项目级别评判表']"
+    },
+    {
+      "check_id": "V05",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S4",
+      "suspected_files": [
+        "nodes/s4_multi_instance.py",
+        "nodes/s0_topology.py"
+      ],
+      "note": "维度组合检查通过：实例化前 dimension_constraints 可达性剪枝无冲突"
+    },
+    {
+      "check_id": "V06",
+      "result": "skipped",
+      "severity": "warning",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S1",
+      "suspected_files": [
+        "nodes/s1_generation.py"
+      ],
+      "note": "model has no time-sensitive obligations"
+    },
+    {
+      "check_id": "V07",
+      "result": "pass",
+      "severity": "warning",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S0",
+      "suspected_files": [
+        "nodes/s0_topology.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "empty_actor=0, unknown_actor=0, no_permission=0"
+    },
+    {
+      "check_id": "V08",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P2",
+      "suspected_files": [
+        "context/generate_obligation_model.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "hygiene: PROC-113(T-007): 相位 5 > max 锚 3（raise-only 合法抬升，复核） | PROC-125(T-008): 相位 5 > max 锚 3（raise-only 合法抬升，复核） | PROC-122(T-009): 相位 5 > max 锚 4（raise-only 合法抬升，复核） | PROC-127(T-010): 相位 5 > max 锚 4（raise-only 合法抬升，复核） | PROC-053(T-011): 相位 1 > max 锚 0（raise-only 合法抬升，复核） | PROC-067(T-013): 相位 2 > max 锚 1（raise-only 合法抬升，复核） | PROC-076(T-013): 相位 2 > max 锚 1（raise-only 合法抬升，复核） | PROC-068(T-014): 相位 2 > max 锚 1（raise-only 合法抬升，复核） | PROC-077(T-014): 相位 2 > max 锚 1（raise-only 合法抬升，复核） | PROC-071(T-015): 相位 3 > max 锚 2（raise-only 合法抬升，复核）"
+    },
+    {
+      "check_id": "V09",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "S4",
+      "suspected_files": [
+        "nodes/s4_multi_instance.py"
+      ],
+      "note": "去重检查通过：无重复 (givens,when,thens) 合并、单例实体未复制"
+    },
+    {
+      "check_id": "V10",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P2",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/s1_generation.py"
+      ],
+      "note": "TO 69/69 | EO 74/74 | BR 43/43(embedded 33, xc_causal 24, refused 0) | IT 0/0 | state_misses=0"
+    },
+    {
+      "check_id": "V11",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P1",
+      "suspected_files": [
+        "build_obligations.py",
+        "nodes/s0_topology.py"
+      ],
+      "note": "composition_pairs=2 | phase_map=9 dims | gate_mirror_fails=0"
+    },
+    {
+      "check_id": "V12",
+      "result": "fail",
+      "severity": "warning",
+      "fail_count": 1,
+      "evidence": [
+        {
+          "eo": "EO-CRU-038",
+          "proc": "PROC-091",
+          "phase": 3,
+          "expected": 4,
+          "basis": "stage_hint.EO-CRU-038.P3",
+          "linked_effects": [
+            {
+              "tid": "T-030",
+              "to_phase": 4
+            },
+            {
+              "tid": "T-021",
+              "to_phase": 2
+            }
+          ],
+          "verdict": "under_anchor（声明锚丢失——hint 未兜住绑定转换的效果相位）"
+        },
+        {
+          "eo": "EO-CRU-039",
+          "proc": "PROC-105",
+          "phase": 4,
+          "expected": 3,
+          "basis": "stage_hint.EO-CRU-039.P4",
+          "linked_effects": [
+            {
+              "tid": "T-031",
+              "to_phase": 3
+            }
+          ],
+          "verdict": "over_pin_observation（入口锚/效果锚并存或钉高，人工复核）"
+        }
+      ],
+      "evidence_truncated": 0,
+      "suspected_stage": "P1",
+      "suspected_files": [
+        "srs_data/ (builder op stage_hint 声明)",
+        "nodes/s1_generation.py (_apply_stage_hint)"
+      ],
+      "note": ""
+    }
+  ],
+  "metrics": {
+    "case_total": 171,
+    "dedup_ratio": 1.0,
+    "guard_violations": 0,
+    "dangling_deps": 0,
+    "invalid_combos": 0,
+    "builtin_misuse": 0,
+    "coverage_misses": 0
+  },
+  "signature": null
+}

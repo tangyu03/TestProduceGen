@@ -26,7 +26,10 @@ def op(name, category, expected_results, source_ref, note=None,
        page=None) -> dict:
     if category not in OP_CATEGORIES:
         raise ValueError(f"操作[{name}] category 非法: {category!r}，六枚举 {OP_CATEGORIES}")
-    if not expected_results:
+    # 2026-12-17 第一性原理裁决：纯翻状态操作 ER 清空合法——翻状态断言由渲染期
+    # 自关联转换元组合成（C35 禁手写）；空列表须落 doctrine 标记防意外空置
+    _cmt = ((note or {}).get("comment") or "") if isinstance(note, dict) else ""
+    if not expected_results and "expected_results 置空" not in _cmt:
         raise ValueError(f"操作[{name}] expected_results 至少 1 条（Step1 契约）")
     if not source_ref:
         raise ValueError(f"操作[{name}] source_ref 必须非空（输入契约，豁免铁律9）")

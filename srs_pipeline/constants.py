@@ -2,7 +2,11 @@
 import re
 
 OP_CATEGORIES = ("session", "ui", "file", "query", "crud", "config")
-PRECOND_TYPES = ("state_ref", "event_ref", "constraint")
+# time：时间边界前置（如「载体持有时间到期前12小时」）。trans.traits 的
+# time_sensitive 不再手写，由 add_trans 从 time 前置派生（2026-12-17 第一性原理
+# 裁决：PT017 t06/t30/t63 手标 time_sensitive 却无任何时间边界，产出 6 个 bogus
+# 边界/过期用例；trait 必须有可执行的时间前置背书）。
+PRECOND_TYPES = ("state_ref", "event_ref", "constraint", "time")
 TRAITS = ("audit", "rollback", "branch", "time_sensitive", "data_constraint")
 DIRECTIONS = ("forward", "backward", "lateral", "resume")
 PRIORITIES = ("P0", "P1", "P2")
@@ -13,6 +17,17 @@ TRIGGER_SOURCES = ("cross_entity", "action", "expected_results",
                    "desc", "business_rule", "bidi_coupling")
 BR_CATEGORIES = ("validation", "computation", "authorization",
                  "timing", "notification", "usability", "display","restrictive")
+# 规则的可观测形态（闭集，P1 显式声明，不由 category 词检推导——2026-12-17
+# 第一性原理裁决）。S1 按 kind 选模板，不再从描述文本猜"是否禁令"：
+#   reject  违规操作被拒绝（校验/授权/完整性）→ When=尝试违规操作, Then=拒绝+状态不变
+#   confirm 操作须经确认才生效（删除/退出确认）→ When=执行操作, Then=确认提示; 确定→生效/取消→不生效
+#   auto    条件触发的系统自动动作（定时/计数/事件）→ When=系统触发, Then=效果
+#   compute 派生值/公式 → Then=计算口径（oracle）
+#   show    界面呈现（字段/标识/菜单/提示内容）→ When=打开页面, Then=元素可见
+#   gate    状态门禁可用性（E 处于 S 时操作 O 受约束 C）→ Given=S, When=O, Then=C
+BR_KINDS = ("reject", "confirm", "auto", "compute", "show", "gate")
+# 拦截性 kind（restrictive 的派生源）：reject/confirm/gate 三类规则对操作有拦截/门禁语义。
+BR_INTERCEPTIVE_KINDS = ("reject", "confirm", "gate")
 BR_ENFORCEMENTS = ("mandatory", "conditional")
 ENTITY_TYPES = ("core", "managed")
 TAGS = ("approvable", "multi-state", "expirable", "collaborative", "configurable",

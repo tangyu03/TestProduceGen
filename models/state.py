@@ -77,3 +77,5 @@ class AgentState(MessagesState):
     warnings: list[str]
     current_stage: str  # "init", "s0", "s1", "s2", "s3", "s4", "done"
     errors: list[str]
+    # S1 拒绝建案的规则（When 不可执行）：[{id, kind, reason, fix}]
+    refused_obligations: list[dict]

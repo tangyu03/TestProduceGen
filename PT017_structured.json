@@ -1,7 +1,7 @@
 {
   "_meta": {
     "version": "19.2",
-    "generated_at": "2026-12-15T09:54:50+08:00",
+    "generated_at": "2026-12-23T08:51:47+08:00",
     "source": "CASC-STEC-PT017能力验证软件需求规格说明.md",
     "document_scope": "载体管理系统 V1.00 的功能、易用性、安全需求；覆盖导入管理、载体登记、归档、移交、留存、回收、外送、文件导出、文件扫描、系统管理、监督管理、角色管理、日志管理等模块（4.x 章节）",
     "has_critical_ambiguity": false,
@@ -11,7 +11,7 @@
         "amb_id": "AMB-FIX-001",
         "severity": "minor",
         "concept": "Step6 自动修复",
-        "description": "C12: 未命中候选，自动标注 E-ROLE.角色授权 为属性操作",
+        "description": "C04b: XC-001 self-mirror 字段角色换位重建（source=E-CAR/已登记回到T-099，target=T-019 cond=状态=草稿）",
         "assumption": "",
         "suggestion": ""
       },
@@ -19,12 +19,20 @@
         "amb_id": "AMB-FIX-002",
         "severity": "minor",
         "concept": "Step6 自动修复",
-        "description": "C12: 未命中候选，自动标注 E-ROLE.修改角色 为属性操作",
+        "description": "C12: 未命中候选，自动标注 E-ROLE.角色授权 为属性操作",
         "assumption": "",
         "suggestion": ""
       },
       {
         "amb_id": "AMB-FIX-003",
+        "severity": "minor",
+        "concept": "Step6 自动修复",
+        "description": "C12: 未命中候选，自动标注 E-ROLE.修改角色 为属性操作",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-FIX-004",
         "severity": "minor",
         "concept": "Step6 自动修复",
         "description": "C12: 未命中候选，自动标注 E-ROLE.删除角色 为属性操作",
@@ -61,7 +69,8 @@
         "total_preconditions": 159,
         "state_ref_count": 64,
         "event_ref_count": 13,
-        "constraint_count": 82,
+        "constraint_count": 81,
+        "time_count": 1,
         "state_ref_resolved_count": 64,
         "state_ref_unresolved_count": 0
       },
@@ -218,6 +227,7 @@
         "内置3个角色不可更改删除"
       ]
     },
+    "phase_config": {},
     "permissions": [
       {
         "role": "系统管理员",
@@ -3980,7 +3990,7 @@
           }
         ],
         "expected_results": [
-          "导入申请提交至审批流程；任务状态变为待审批"
+          "导入申请提交至审批流程"
         ],
         "traits": [],
         "direction": "forward",
@@ -4019,7 +4029,7 @@
           }
         ],
         "expected_results": [
-          "审批通过后导入申请人可进行文件的导入；任务状态变为审批通过"
+          "审批通过后导入申请人可进行文件的导入"
         ],
         "traits": [
           "branch"
@@ -4097,7 +4107,7 @@
           }
         ],
         "expected_results": [
-          "若任务级别=C级，则二级审批员通过后审批通过后导入申请人可进行文件的导入；任务状态变为审批通过"
+          "若任务级别=C级，则二级审批员通过后审批通过后导入申请人可进行文件的导入"
         ],
         "traits": [
           "branch"
@@ -4276,9 +4286,7 @@
         "expected_results": [
           "申请人下载导入文件后进行确认，此任务结束；如未确认48小时后系统自动结束并删除导入文件"
         ],
-        "traits": [
-          "time_sensitive"
-        ],
+        "traits": [],
         "direction": "forward",
         "priority": "P0",
         "source_ref": "4.5.3",
@@ -4303,7 +4311,7 @@
           }
         ],
         "expected_results": [
-          "登记申请提交至审批流程；任务状态变为待审批"
+          "登记申请提交至审批流程"
         ],
         "traits": [],
         "direction": "forward",
@@ -4339,7 +4347,7 @@
           }
         ],
         "expected_results": [
-          "审批通过后登记申请人可看到载体已经登记入个人台账；任务状态变为审批通过"
+          "审批通过后登记申请人可看到载体已经登记入个人台账"
         ],
         "traits": [
           "branch"
@@ -4417,7 +4425,7 @@
           }
         ],
         "expected_results": [
-          "若任务级别=C级，则二级审批员通过后审批通过后登记申请人可看到载体已经登记入个人台账；任务状态变为审批通过"
+          "若任务级别=C级，则二级审批员通过后审批通过后登记申请人可看到载体已经登记入个人台账"
         ],
         "traits": [
           "branch"
@@ -4627,7 +4635,7 @@
           }
         ],
         "expected_results": [
-          "归档申请提交至审批流程；任务状态变为待审批"
+          "归档申请提交至审批流程"
         ],
         "traits": [],
         "direction": "forward",
@@ -4663,7 +4671,7 @@
           }
         ],
         "expected_results": [
-          "审批通过后归档申请人需将载体交到载体管理员处；任务状态变为审批通过"
+          "审批通过后归档申请人需将载体交到载体管理员处"
         ],
         "traits": [
           "branch"
@@ -4741,7 +4749,7 @@
           }
         ],
         "expected_results": [
-          "若任务级别=C级，则二级审批员通过后审批通过后归档申请人需将载体交到载体管理员处；任务状态变为审批通过"
+          "若任务级别=C级，则二级审批员通过后审批通过后归档申请人需将载体交到载体管理员处"
         ],
         "traits": [
           "branch"
@@ -4954,7 +4962,7 @@
           }
         ],
         "expected_results": [
-          "移交申请提交至审批流程；任务状态变为待审批"
+          "移交申请提交至审批流程"
         ],
         "traits": [],
         "direction": "forward",
@@ -4990,7 +4998,7 @@
           }
         ],
         "expected_results": [
-          "审批通过后移交申请人需和接收人完成交接；任务状态变为审批通过"
+          "审批通过后移交申请人需和接收人完成交接"
         ],
         "traits": [
           "branch"
@@ -5068,7 +5076,7 @@
           }
         ],
         "expected_results": [
-          "若任务级别=C级，则二级审批员通过后审批通过后移交申请人需和接收人完成交接；任务状态变为审批通过"
+          "若任务级别=C级，则二级审批员通过后审批通过后移交申请人需和接收人完成交接"
         ],
         "traits": [
           "branch"
@@ -5286,7 +5294,7 @@
           }
         ],
         "expected_results": [
-          "留存申请提交至审批流程；任务状态变为待审批"
+          "留存申请提交至审批流程"
         ],
         "traits": [],
         "direction": "forward",
@@ -5322,7 +5330,7 @@
           }
         ],
         "expected_results": [
-          "审批通过后载体持有时间自动增加；任务状态变为审批通过"
+          "审批通过后载体持有时间自动增加"
         ],
         "traits": [
           "branch"
@@ -5400,7 +5408,7 @@
           }
         ],
         "expected_results": [
-          "若任务级别=C级，则二级审批员通过后审批通过后载体持有时间自动增加；任务状态变为审批通过"
+          "若任务级别=C级，则二级审批员通过后审批通过后载体持有时间自动增加"
         ],
         "traits": [
           "branch"
@@ -5581,9 +5589,7 @@
         "expected_results": [
           "载体持有时间到期前12小时系统自动向持有人发送载体到期提醒；持有人可选择将载体进行归档、移交、回收、留存或者外送；到期不处理系统自动将此载体持有人用户进行功能限制"
         ],
-        "traits": [
-          "time_sensitive"
-        ],
+        "traits": [],
         "direction": "forward",
         "priority": "P0",
         "source_ref": "4.9.3",
@@ -5620,7 +5626,7 @@
           }
         ],
         "expected_results": [
-          "回收申请提交至审批流程；任务状态变为待审批"
+          "回收申请提交至审批流程"
         ],
         "traits": [],
         "direction": "forward",
@@ -5656,7 +5662,7 @@
           }
         ],
         "expected_results": [
-          "审批通过后回收申请人将载体移交给载体管理员进行回收；任务状态变为审批通过"
+          "审批通过后回收申请人将载体移交给载体管理员进行回收"
         ],
         "traits": [
           "branch"
@@ -5734,7 +5740,7 @@
           }
         ],
         "expected_results": [
-          "若任务级别=C级，则二级审批员通过后审批通过后回收申请人将载体移交给载体管理员进行回收；任务状态变为审批通过"
+          "若任务级别=C级，则二级审批员通过后审批通过后回收申请人将载体移交给载体管理员进行回收"
         ],
         "traits": [
           "branch"
@@ -5908,7 +5914,7 @@
           }
         ],
         "expected_results": [
-          "载体状态变为已回收；回收任务完成"
+          "回收任务完成"
         ],
         "traits": [],
         "direction": "forward",
@@ -5947,7 +5953,7 @@
           }
         ],
         "expected_results": [
-          "外送申请提交至审批流程；任务状态变为待审批"
+          "外送申请提交至审批流程"
         ],
         "traits": [],
         "direction": "forward",
@@ -5983,7 +5989,7 @@
           }
         ],
         "expected_results": [
-          "审批通过后外送申请人需打印载体外送交接单并将回执交给载体管理员；回执单可在回执单菜单查看和下载；任务状态变为审批通过"
+          "审批通过后外送申请人需打印载体外送交接单并将回执交给载体管理员；回执单可在回执单菜单查看和下载"
         ],
         "traits": [
           "branch"
@@ -6061,7 +6067,7 @@
           }
         ],
         "expected_results": [
-          "若任务级别=C级，则二级审批员通过后审批通过后外送申请人需打印载体外送交接单并将回执交给载体管理员；任务状态变为审批通过"
+          "若任务级别=C级，则二级审批员通过后审批通过后外送申请人需打印载体外送交接单并将回执交给载体管理员"
         ],
         "traits": [
           "branch"
@@ -6240,7 +6246,7 @@
           }
         ],
         "expected_results": [
-          "载体状态变为已外送；外送任务完成"
+          "外送任务完成"
         ],
         "traits": [],
         "direction": "forward",
@@ -6277,7 +6283,7 @@
           }
         ],
         "expected_results": [
-          "导出申请提交至审批流程；任务状态变为待审批"
+          "导出申请提交至审批流程"
         ],
         "traits": [
           "data_constraint"
@@ -6315,7 +6321,7 @@
           }
         ],
         "expected_results": [
-          "审批通过后导出申请人可进行载体的导出；任务状态变为审批通过"
+          "审批通过后导出申请人可进行载体的导出"
         ],
         "traits": [
           "branch"
@@ -6393,7 +6399,7 @@
           }
         ],
         "expected_results": [
-          "若任务级别=C级，则二级审批员通过后审批通过后导出申请人可进行载体的导出；任务状态变为审批通过"
+          "若任务级别=C级，则二级审批员通过后审批通过后导出申请人可进行载体的导出"
         ],
         "traits": [
           "branch"
@@ -6605,7 +6611,7 @@
           }
         ],
         "expected_results": [
-          "扫描申请提交至审批流程；任务状态变为待审批"
+          "扫描申请提交至审批流程"
         ],
         "traits": [
           "data_constraint"
@@ -6643,7 +6649,7 @@
           }
         ],
         "expected_results": [
-          "审批通过后扫描申请人可进行文件的扫描；任务状态变为审批通过"
+          "审批通过后扫描申请人可进行文件的扫描"
         ],
         "traits": [
           "branch"
@@ -6721,7 +6727,7 @@
           }
         ],
         "expected_results": [
-          "若任务级别=C级，则二级审批员通过后审批通过后扫描申请人可进行文件的扫描；任务状态变为审批通过"
+          "若任务级别=C级，则二级审批员通过后审批通过后扫描申请人可进行文件的扫描"
         ],
         "traits": [
           "branch"
@@ -6937,7 +6943,7 @@
           }
         ],
         "expected_results": [
-          "载体状态变为已归档；对已归档载体，无法进行移交、留存、回收、外送操作"
+          "对已归档载体，无法进行移交、留存、回收、外送操作"
         ],
         "traits": [],
         "direction": "forward",
@@ -6972,15 +6978,13 @@
             "ref": null
           }
         ],
-        "expected_results": [
-          "载体状态变为已回收"
-        ],
+        "expected_results": [],
         "traits": [],
         "direction": "forward",
         "priority": "P0",
         "source_ref": "4.10.3",
         "note": {
-          "comment": "由 E-RCY 执行完成驱动；已回收为终态；源自 e83"
+          "comment": "由 E-RCY 执行完成驱动；已回收为终态；源自 e83；2026-12-17 第一性原理裁决：翻状态句已清——翻状态断言由渲染期自 action/from/to 合成（C35 禁手写），本转换无元组外结果，expected_results 置空"
         },
         "branch_values": []
       },
@@ -7008,15 +7012,13 @@
             "ref": null
           }
         ],
-        "expected_results": [
-          "载体状态变为已外送"
-        ],
+        "expected_results": [],
         "traits": [],
         "direction": "forward",
         "priority": "P0",
         "source_ref": "4.11.3",
         "note": {
-          "comment": "由 E-OUT 执行完成驱动；源自 e84"
+          "comment": "由 E-OUT 执行完成驱动；源自 e84；2026-12-17 第一性原理裁决：翻状态句已清——翻状态断言由渲染期自 action/from/to 合成（C35 禁手写），本转换无元组外结果，expected_results 置空"
         },
         "branch_values": []
       },
@@ -7031,7 +7033,7 @@
         "preconditions": [
           {
             "text": "载体持有时间到期前12小时",
-            "type": "constraint",
+            "type": "time",
             "ref": null,
             "note": {
               "comment": "时间约束由 BR 承载"
@@ -7132,9 +7134,7 @@
         "expected_results": [
           "系统自动将此用户锁定"
         ],
-        "traits": [
-          "time_sensitive"
-        ],
+        "traits": [],
         "direction": "lateral",
         "priority": "P1",
         "source_ref": "4.3.1（2）",
@@ -7877,13 +7877,13 @@
     "cross_entity": [
       {
         "id": "XC-001",
-        "source_entity": "E-ARC",
-        "source_transition": "T-019",
-        "source_state": "待审批",
-        "target_entity": "E-CAR",
+        "source_entity": "E-CAR",
+        "source_transition": "T-099",
+        "source_state": "已登记",
+        "target_entity": "E-ARC",
         "target_transition": "T-019",
-        "target_dimension": "载体状态",
-        "target_condition": "状态=已登记",
+        "target_dimension": "任务状态",
+        "target_condition": "状态=草稿",
         "desc": "镜像 T-019 precondition'载体处于已登记状态'",
         "xc_source": "镜像",
         "source_ref": "4.7.1；4.7.3"
@@ -8010,6 +8010,7 @@
       {
         "id": "BR-001",
         "category": "validation",
+        "kind": "reject",
         "desc": "不能删除修改根部门",
         "entities_involved": [
           "E-DEPT"
@@ -8021,11 +8022,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-002",
         "category": "timing",
+        "kind": "auto",
         "desc": "用户连续输错3次密码，系统自动将此用户锁定",
         "entities_involved": [
           "E-USER"
@@ -8037,11 +8041,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-003",
         "category": "authorization",
+        "kind": "reject",
         "desc": "状态为'锁定'或'不存在'的用户不允许登录系统并给出对应提示信息",
         "entities_involved": [
           "E-USER"
@@ -8053,27 +8060,33 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-004",
         "category": "validation",
+        "kind": "reject",
         "desc": "用户密码输入错误，经系统认证后应返回'用户名或密码错误'提示",
         "entities_involved": [
           "E-USER"
         ],
         "constrained_entity": "E-USER",
-        "enforcement": "conditional",
-        "restrictive": false,
+        "enforcement": "mandatory",
+        "restrictive": true,
         "source_ref": "4.3.1（4）",
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": "登录",
+        "gated_transition_id": null
       },
       {
         "id": "BR-005",
         "category": "timing",
+        "kind": "auto",
         "desc": "用户登录后无操作30分钟，系统自动退出登录",
         "entities_involved": [
           "E-USER"
@@ -8085,11 +8098,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-006",
         "category": "usability",
+        "kind": "show",
         "desc": "用户登录成功后，应在进入的功能操作页面右上角显示登录人员的名称；根据登录人员被指定的角色进入相应的页面，主菜单/功能操作、子菜单依据角色的不同而显示不同",
         "entities_involved": [
           "E-USER",
@@ -8102,11 +8118,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": "登录",
+        "gated_transition_id": null
       },
       {
         "id": "BR-007",
         "category": "usability",
+        "kind": "confirm",
         "desc": "退出系统时应给出确认信息，只有确定后才可以退出，否则不能退出系统，保持当前操作页面和用户状态",
         "entities_involved": [
           "E-USER"
@@ -8118,11 +8137,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-008",
         "category": "usability",
+        "kind": "reject",
         "desc": "新增、编辑页面中的必填项应给出*标识，对未输入的必填项给出提示；有约束的必填项，输入不符合约束时应给出提示",
         "entities_involved": [
           "E-IMP",
@@ -8142,11 +8164,14 @@
         "note": {
           "comment": "UI 对称规则，取代表实体 E-IMP"
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-009",
         "category": "usability",
+        "kind": "show",
         "desc": "查询功能中的组合查询支持一个（含）以上字段'与'的模糊查询",
         "entities_involved": [
           "E-IMP",
@@ -8166,11 +8191,14 @@
         "note": {
           "comment": "UI 对称规则，取代表实体 E-IMP"
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-010",
         "category": "usability",
+        "kind": "show",
         "desc": "对操作支持可逆性处理，有取消或者关闭操作",
         "entities_involved": [
           "E-IMP",
@@ -8190,11 +8218,14 @@
         "note": {
           "comment": "UI 对称规则，取代表实体 E-IMP"
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-011",
         "category": "authorization",
+        "kind": "auto",
         "desc": "任务级别为A级无需审批，提交后直接进入待执行；B级需经过一级审批；C级需经过二级审批",
         "entities_involved": [
           "E-IMP",
@@ -8214,11 +8245,14 @@
         "note": {},
         "branch_dimensions": [
           "任务级别"
-        ]
+        ],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-012",
         "category": "timing",
+        "kind": "auto",
         "desc": "导入任务执行完成后如未进行确认，系统会在48小时后结束此任务，导入文件自动从系统中删除",
         "entities_involved": [
           "E-IMP"
@@ -8230,11 +8264,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-013",
         "category": "timing",
+        "kind": "auto",
         "desc": "载体登记成功之后，载体记入申请人台账中，持有时间默认为72小时；在到期前12小时，系统会自动向持有人发送载体到期提醒",
         "entities_involved": [
           "E-CAR",
@@ -8247,11 +8284,14 @@
         "note": {
           "comment": "含默认值72小时，按优先级 field_constraint &gt; restrictive"
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-014",
         "category": "authorization",
+        "kind": "auto",
         "desc": "如果持有人到期不进行处理，系统会自动将此载体持有人用户进行功能限制，不能发起登记、导入、导出、扫描流程",
         "entities_involved": [
           "E-CAR",
@@ -8268,11 +8308,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-015",
         "category": "validation",
+        "kind": "reject",
         "desc": "留存时间只能填入1~48之间的整数；留存最长可增加48小时持有时间",
         "entities_involved": [
           "E-RET",
@@ -8285,11 +8328,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-016",
         "category": "validation",
+        "kind": "reject",
         "desc": "导出文件不大于2GB；份数输入1~99数字；上传文件名中必须标明文件级别，例如:导出文件(A级)；级别可以使用中英文圆括号和中括号标记",
         "entities_involved": [
           "E-EXP"
@@ -8301,11 +8347,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-017",
         "category": "validation",
+        "kind": "reject",
         "desc": "文件页数只能填入1~100之间的数字",
         "entities_involved": [
           "E-SCN"
@@ -8317,11 +8366,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-018",
         "category": "validation",
+        "kind": "reject",
         "desc": "载体类别为纸质时，纸张页数必填；数值范围1-9999",
         "entities_involved": [
           "E-REG"
@@ -8333,11 +8385,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-019",
         "category": "validation",
+        "kind": "reject",
         "desc": "用户账号可以由汉字、小写字母、数字、下划线(_)组成；不可重复；不可修改",
         "entities_involved": [
           "E-USER"
@@ -8349,11 +8404,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-020",
         "category": "validation",
+        "kind": "reject",
         "desc": "登录密码由数字、大小写字母和特殊符号组成；长度大于等于8个字符小于等于18个字符；密码设置时长度在8到18位，要包含大小写字母、数字和特殊字符",
         "entities_involved": [
           "E-USER"
@@ -8365,11 +8423,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-021",
         "category": "validation",
+        "kind": "reject",
         "desc": "手机号码第一位数字1，第二位数字:3、4、5、6、7、8、9，一共11位数字；唯一",
         "entities_involved": [
           "E-USER"
@@ -8381,11 +8442,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-022",
         "category": "validation",
+        "kind": "reject",
         "desc": "邮箱必须包含@和.；不能包含中文、其它特殊符号",
         "entities_involved": [
           "E-USER"
@@ -8397,11 +8461,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-023",
         "category": "validation",
+        "kind": "reject",
         "desc": "修改密码需要输入原密码，如果输入的原密码不对，则给出相应提示；新密码与原密码应不同，否则系统给出提示；新密码需要确认，输入两次且相同，否则系统给出提示",
         "entities_involved": [
           "E-USER"
@@ -8413,11 +8480,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": "编辑用户",
+        "gated_transition_id": null
       },
       {
         "id": "BR-024",
         "category": "validation",
+        "kind": "show",
         "desc": "密码不以明文显示",
         "entities_involved": [
           "E-USER"
@@ -8429,11 +8499,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-025",
         "category": "authorization",
+        "kind": "reject",
         "desc": "具有流程信息的用户不能进行删除",
         "entities_involved": [
           "E-USER"
@@ -8445,11 +8518,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-026",
         "category": "authorization",
+        "kind": "reject",
         "desc": "不能删除修改根部门；被客户使用的部门不能进行必填项信息的修改；被客户使用和实验单使用的部门不能进行删除",
         "entities_involved": [
           "E-DEPT"
@@ -8461,11 +8537,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-027",
         "category": "validation",
+        "kind": "reject",
         "desc": "部门名称必填项；名称唯一",
         "entities_involved": [
           "E-DEPT"
@@ -8477,11 +8556,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-028",
         "category": "authorization",
+        "kind": "reject",
         "desc": "系统的日志管理只对日志管理员和角色管理员开放；系统日志记录只能由日志管理员和角色管理员查看",
         "entities_involved": [
           "E-LOG",
@@ -8494,11 +8576,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-029",
         "category": "validation",
+        "kind": "auto",
         "desc": "登录日志至少记录用户登录日志；操作日志至少记录用户信息的新增、编辑、删除；系统日志可以记录事件的时间、操作人和日志类型等",
         "entities_involved": [
           "E-LOG"
@@ -8510,11 +8595,14 @@
         "note": {
           "comment": "含'至少'最低数量约束，按优先级 restrictive &gt; usability"
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": "登录",
+        "gated_transition_id": null
       },
       {
         "id": "BR-030",
         "category": "usability",
+        "kind": "show",
         "desc": "日志导出根据起始时间完成导出成Excel文件操作；可选择导出后删除导出项",
         "entities_involved": [
           "E-LOG"
@@ -8526,11 +8614,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-031",
         "category": "authorization",
+        "kind": "auto",
         "desc": "角色管理员可授权普通用户、一级审批员、二级审批员、载体管理员和监督员；删除角色后用户角色默认为普通用户",
         "entities_involved": [
           "E-ROLE",
@@ -8543,11 +8634,14 @@
         "note": {
           "comment": "含默认值'普通用户'，按优先级 field_constraint &gt; restrictive"
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-032",
         "category": "authorization",
+        "kind": "reject",
         "desc": "本样品内置3个角色（系统管理员、监督员、日志管理员），不可对其进行更改、删除；系统管理员角色绑定系统管理员用户(sysadmin_a)、监督员(secadmin_a)和日志管理员(secauditor_a)，不可更改、删除和禁用，也不授予其他用户",
         "entities_involved": [
           "E-ROLE",
@@ -8560,11 +8654,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-033",
         "category": "display",
+        "kind": "show",
         "desc": "提示信息不能含有系统运行、技术架构等信息",
         "entities_involved": [
           "E-USER"
@@ -8576,27 +8673,33 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-034",
         "category": "usability",
+        "kind": "reject",
         "desc": "对用户账号或者密码错误的输入有提示；用户不存在时，登录系统时可被证实",
         "entities_involved": [
           "E-USER"
         ],
         "constrained_entity": "E-USER",
-        "enforcement": "conditional",
-        "restrictive": false,
+        "enforcement": "mandatory",
+        "restrictive": true,
         "source_ref": "4.19（1）；4.19（3）",
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-035",
         "category": "usability",
+        "kind": "show",
         "desc": "日期类数据输入，应提供日历选择功能",
         "entities_involved": [
           "E-USER",
@@ -8617,11 +8720,14 @@
         "note": {
           "comment": "UI 对称规则，取代表实体 E-USER"
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-036",
         "category": "authorization",
+        "kind": "reject",
         "desc": "实现基于角色的访问控制",
         "entities_involved": [
           "E-ROLE",
@@ -8634,11 +8740,14 @@
         "note": {
           "inferred": false
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-037",
         "category": "notification",
+        "kind": "auto",
         "desc": "在载体里留存时间到期前12小时，系统会自动向持有人发送载体到期提醒，持有人可选择将载体进行归档、移交、回收、留存或者外送",
         "entities_involved": [
           "E-CAR",
@@ -8651,11 +8760,14 @@
         "note": {
           "comment": "含'可选择'，匹配 usability；无 restrictive/display/field_constraint 强信号"
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-038",
         "category": "computation",
+        "kind": "compute",
         "desc": "流水号系统自动生成，规则为:任务类型+申请时间+流水序号",
         "entities_involved": [
           "E-IMP",
@@ -8675,11 +8787,14 @@
         "note": {
           "comment": "任务类型对称规则，取代表实体 E-IMP"
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       },
       {
         "id": "BR-039",
         "category": "computation",
+        "kind": "compute",
         "desc": "申请人、申请部门根据登录用户自动获取",
         "entities_involved": [
           "E-IMP",
@@ -8699,7 +8814,9 @@
         "note": {
           "comment": "任务类型对称规则，取代表实体 E-IMP"
         },
-        "branch_dimensions": []
+        "branch_dimensions": [],
+        "bound_op": null,
+        "gated_transition_id": null
       }
     ]
   }

@@ -1,0 +1,698 @@
+{
+  "_meta": {
+    "version": "19.2",
+    "generated_at": "2026-12-17T17:24:16+08:00",
+    "source": "网数中心能力验证服务平台升级维护项目-需求分析与设计",
+    "has_critical_ambiguity": true,
+    "ambiguity_list": [
+      {
+        "amb_id": "AMB-VAL-001",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-001] expected_results '项目状态初始为待开始': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-002",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-002] expected_results '能力验证计划通知或邀请函发布，项目状态变为报名中': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-003",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-003] expected_results '项目状态初始为报名中': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-004",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-004] expected_results '项目状态变为待开始': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-005",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-005] expected_results '项目状态变为进行中': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-006",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-006] expected_results '项目状态变为进行中': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-007",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-007] expected_results '项目状态变为报告审核中': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-008",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-008] expected_results '项目状态变为报告审核中': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-009",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-009] expected_results '项目状态变为已结束': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-010",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-010] expected_results '项目状态变为已结束': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-011",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-011] expected_results '样品状态初始为待核查': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-012",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-012] expected_results '样品状态初始为待核查': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-013",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-013] expected_results '样品核查完成，样品状态变为已核查': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-014",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-015] expected_results '样品发放完成，样品状态变为已发样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-015",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-016] expected_results '样品状态变为已发样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-016",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-017] expected_results '参加者归还样品，样品状态变为已还样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-017",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-018] expected_results '归还样品待重新核查，样品状态变为待核查': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-018",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-019] expected_results '无需归还样品，样品状态变为无需还样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-019",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-021] expected_results '回收样品核查完成，样品状态变为已核查': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-020",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-022] expected_results '报名记录创建，报名记录状态初始为报名待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-021",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-022] expected_results '费用状态初始为待缴费': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-022",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-022] expected_results '发票状态初始为待开票': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-023",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-022] expected_results '报名记录样品状态初始为待发样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-024",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-023] expected_results '报名记录创建，报名记录状态初始为报名待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-025",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-023] expected_results '费用状态初始为待缴费': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-026",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-023] expected_results '发票状态初始为待开票': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-027",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-023] expected_results '报名记录样品状态初始为待发样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-028",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-024] expected_results '报名记录状态变为已撤销': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-029",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-025] expected_results '报名审核通过，报名记录状态变为报名成功': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-030",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-026] expected_results '报名审核退回修改，报名记录状态变为报名退回': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-031",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-027] expected_results '能力验证预通知发送后报名记录状态变为结果待提交': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-032",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-028] expected_results '测试结果提交，报名记录状态变为结果已提交': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-033",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-030] expected_results '结果报告回收环节审核退回，报名记录状态变为结果退回修改': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-034",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-031] expected_results '参加者重新提交结果报告，报名记录状态变为结果已提交': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-035",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-032] expected_results '结果报告编制完成，报名记录状态变为报告/证书审核中': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-036",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-033] expected_results '结果通知单编制完成，报名记录状态变为报告/证书审核中': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-037",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-034] expected_results '结果报告和证书发放，报名记录状态变为报告/证书已发布': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-038",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-035] expected_results '预通知状态初始为未发送': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-039",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-036] expected_results '预通知状态初始为未发送': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-040",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-037] expected_results '预通知提交审核，预通知状态变为待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-041",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-038] expected_results '预通知审核退回，预通知状态变为退回': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-042",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-039] expected_results '预通知审核通过，预通知状态变为已审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-043",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-040] expected_results '能力验证预通知发送，预通知状态变为已发送': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-044",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-041] expected_results '能力验证预通知发送后待参加者确认，预通知状态变为待确认': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-045",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-042] expected_results '预通知发送，预通知状态变为已发送': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-046",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-043] expected_results '预通知发送后待参加者确认，预通知状态变为待确认': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-047",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-044] expected_results '参加者确认接收能力验证计划，预通知状态变为已确认': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-048",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-045] expected_results '参加者确认接收能力验证计划，预通知状态变为已确认': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-049",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-046] expected_results '报名记录状态初始为报名待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-050",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-046] expected_results '报名记录样品状态初始为待发样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-051",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-046] expected_results '费用状态初始为待缴费': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-052",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-046] expected_results '发票状态初始为待开票': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-053",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-047] expected_results '报名记录状态初始为报名待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-054",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-047] expected_results '报名记录样品状态初始为待发样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-055",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-047] expected_results '费用状态初始为待缴费': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-056",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-047] expected_results '发票状态初始为待开票': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-057",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-048] expected_results '样品发放后报名记录样品状态变为待收样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-058",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-050] expected_results '报名记录状态初始为报名待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-059",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-050] expected_results '报名记录样品状态初始为待发样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-060",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-050] expected_results '费用状态初始为待缴费': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-061",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-050] expected_results '发票状态初始为待开票': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-062",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-051] expected_results '报名记录状态初始为报名待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-063",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-051] expected_results '报名记录样品状态初始为待发样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-064",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-051] expected_results '费用状态初始为待缴费': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-065",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-051] expected_results '发票状态初始为待开票': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-066",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-052] expected_results '缴费完成，费用状态变为已缴费': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-067",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-053] expected_results '报名记录状态初始为报名待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-068",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-053] expected_results '报名记录样品状态初始为待发样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-069",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-053] expected_results '费用状态初始为待缴费': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-070",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-053] expected_results '发票状态初始为待开票': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-071",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-054] expected_results '报名记录状态初始为报名待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-072",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-054] expected_results '报名记录样品状态初始为待发样': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-073",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-054] expected_results '费用状态初始为待缴费': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-074",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-054] expected_results '发票状态初始为待开票': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-075",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-055] expected_results '发票开具，发票状态变为已开票': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-076",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-056] expected_results '缴费通知单状态初始为未发送': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-077",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-057] expected_results '缴费通知单状态初始为未发送': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-078",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-058] expected_results '报名审核后发送缴费通知单，缴费通知单状态变为已发送': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-079",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-059] expected_results '评价状态初始为待评价': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-080",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-060] expected_results '评价人员提交评价，评价状态变为评价中': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-081",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-063] expected_results '实验室信息创建，实验室状态初始为待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-082",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-064] expected_results '修改后重新提交审核，实验室状态变为待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-083",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-065] expected_results '启用状态下修改重新提交审核，实验室状态变为待审核': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-084",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-068] expected_results '实验室状态变为停用': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-085",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-069] expected_results '实验室状态变为启用': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      },
+      {
+        "amb_id": "AMB-VAL-086",
+        "severity": "critical",
+        "concept": "C35",
+        "description": "transition[T-070] expected_results '标准库创建，标准库状态初始为启用': 状态断言句手写（维度词+翻转/出生动词，含跨维度复述）。修法：删除该句：状态断言由渲染期自 action/from/to 合成，expected_results 只留元组外可观察结果",
+        "assumption": "",
+        "suggestion": ""
+      }
+    ]
+  }
+}

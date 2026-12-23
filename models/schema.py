@@ -218,6 +218,10 @@ class ThenClause(BaseModel):
     target: str                       # "E-X.维度" — what is being observed
     expectation: str                  # expected observation (e.g. "状态=已通过")
     kind: Literal["state", "behavior", "prompt"] = "state"
+    # 可观测结果待补充标记（2026-12-18 审查⑨）：SRS 对该操作只列出动作、未声明
+    # 预期结果（EO expected_results 回声操作名）。Then 只断言"操作成功"这一
+    # 弱可观测事实并显式标注缺口；V13 grounding 对其豁免，渲染层原样呈现括注。
+    pending_observable: bool = Field(default=False, exclude_if=lambda v: v is False)
     br_refs: list[str] = []           # embedded BR IDs (e.g. ["BR-03"])
     cross_refs: list[str] = []        # other entities involved in this observation
     dedup_group: str | None = None    # 渲染层去重标记(数据驱动,而非渲染层匹配文本):
@@ -279,6 +283,18 @@ class Procedure(BaseModel):
     post_state: str
     cascade_chain: Optional[str] = None
     embedded_brs: list = Field(default_factory=list)
+
+    # ── 门禁用例证据链 (V07, 2026-12-16 单规则门禁重构) ──
+    # When 具体化所用被门禁 TO 的精确身份（XC.gated_transition_id 透传，
+    # 见 s1_generation._embed_brs state_gate 分支）。V07 据此按 id 精确
+    # 核对 actor 对每个被门禁 TO 宿主实体的操作者归属——动作名可能撞多
+    # TO（如「报名」命中 5 个 TO），action 名反猜不可靠。
+    gated_transition_ids: list = Field(default_factory=list)
+
+    # ── 规则案被约束操作证据链 (V07, 2026-12-17 kind 模板) ──
+    # S1 随案申报被约束操作的 EO id（rule_op_refs）；V07 据此按该操作的
+    # 执行角色校验 actor（登录/注销的执行者是普通用户，非用户表单管理员）。
+    rule_op_refs: list = Field(default_factory=list)
 
     # Stage-attached fields (populated progressively)。
     # C-02: 全部给默认值——S1 刚产出、S2/S3/S4 尚未运行的中间过程字典不含这些键，

@@ -255,6 +255,10 @@ def audit_dimension_birth(model, doc_text: str) -> list:
         if not t.get("from"):
             creation.setdefault((t["entity"], t["dimension"]), []).append(
                 (t["action"], t.get("id") or t.get("tid")))
+    # 实体 → 全部创建动作（任一维度 frm 为空）；实体创建动作所在行是记录级状态的最早可见行
+    ent_create_actions = {}
+    for (eid_, _dname), inits in creation.items():
+        ent_create_actions.setdefault(eid_, set()).update(a for a, _ in inits)
     # action → 承载实体集（恰一实体时供消息锚定提示）
     action_entities = {}
     for t in model.transitions:
@@ -291,10 +295,28 @@ def audit_dimension_birth(model, doc_text: str) -> list:
                 if ch not in first_seen:
                     first_seen[ch] = (ri, action, v)
         for ch, (ri, action, v) in first_seen.items():
+            # 流程表首行是状态的事实快照而非出生（2026-12-14 裁决：台账快照≠因果
+            # 出生，测量审核分支项目状态出生挂 新建项目 而非 受理用户测量审核报名）：
+            # 实体在本表作用域之前已创建，首行取值不作行序比对
+            if ri == 1:
+                continue
             dim = _dimension_by_column(model, col_values[ch])
             if dim is None:
                 continue
             eid, dname = dim
+            # 列首现早于实体创建动作所在行（如 19.1 计划发布行的「预通知状态=未发送」
+            # 早于 报名 行）：记录尚未创建，取值是聚合级台账快照，不作行序比对
+            # （2026-12-22 裁决：台账快照≠因果出生，记录级状态归报名记录实体）。
+            # 仅限跨实体行：首现行动作归属其它实体（计划发布作用于项目）时才是
+            # 聚合级快照；动作归属本实体的行（受理报名行 项目状态=报名中）是本
+            # 实体生命周期行，首现早于创建动作仍属出生点后移。
+            ent_acts = ent_create_actions.get(eid) or set()
+            r_ent = next((ri2 for ri2, row in enumerate(rows, 1)
+                          if len(row) > act_idx and row[act_idx] in ent_acts), None)
+            ents = action_entities.get(action)
+            if (r_ent is not None and ri < r_ent and ents and len(ents) == 1
+                    and eid not in ents):
+                continue
             inits = creation.get((eid, dname)) or []
             if not inits:
                 continue

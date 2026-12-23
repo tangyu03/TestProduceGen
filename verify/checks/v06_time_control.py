@@ -35,10 +35,15 @@ def check(output: dict, spec: dict) -> CheckResult:
         res.skip("model has no time-sensitive obligations")
         return res
 
+    # link-only 嵌入（auto 规则挂复述同一效果的 Type1 宿主，只做 RO 关联）
+    # 是覆盖链接，不是宿主的时效义务：embedded_brs 里的 BR 对应的 RO 不计
+    _cid_to_ro = {r.get("constraint_id"): r.get("id") for r in model.get("constraint_obligations", []) or []
+                  if r.get("constraint_id")}
     missing = 0
     for p in get_procedures(output):
         srcs = set(p.get("source_ids", []) or [])
-        if not (srcs & needs):
+        _linked = {_cid_to_ro[c] for c in p.get("embedded_brs", []) or [] if c in _cid_to_ro}
+        if not ((srcs & needs) - _linked):
             continue
         decl = p.get("time_control") or {}
         ok = decl.get("mechanism") in allowed or decl.get("status") == "planned"

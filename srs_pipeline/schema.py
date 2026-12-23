@@ -18,10 +18,10 @@ rename_reason（dsl≠out 的两类性质，避免维护时混为一谈）：
 """
 from __future__ import annotations
 
-from .constants import (BR_CATEGORIES, BR_ENFORCEMENTS, CARDINALITIES,
-                        CONFIDENCE, DIRECTIONS, ENTITY_TYPES, EVENT_LABEL,
-                        OWNERSHIP_DIMS, PRIORITIES, RELATION_TYPES, TAGS, TRAITS,
-                        TRIGGER_SOURCES, XC_SOURCES)
+from .constants import (BR_CATEGORIES, BR_ENFORCEMENTS, BR_INTERCEPTIVE_KINDS,
+                        BR_KINDS, CARDINALITIES, CONFIDENCE, DIRECTIONS,
+                        ENTITY_TYPES, EVENT_LABEL, OWNERSHIP_DIMS, PRIORITIES,
+                        RELATION_TYPES, TAGS, TRAITS, TRIGGER_SOURCES, XC_SOURCES)
 
 LLM = "llm"
 LLM_MUTATED = "llm_mutated"
@@ -214,6 +214,11 @@ OBJECT_SCHEMA: dict[str, list[Field]] = {
     "br": [
         Field("id", written_by=LLM_MUTATED, rename_reason="id_transfer", required=True, dsl="bid"),
         Field("category", "category", LLM, enum=BR_CATEGORIES, required=True),
+        Field("kind", "kind", LLM, enum=BR_KINDS, required=True,
+              desc="规则的可观测形态（闭集，S1 模板选择的唯一依据）：reject 违规操作被拒绝 / "
+                   "confirm 操作须经确认才生效 / auto 条件触发的系统自动动作 / compute 派生值公式 / "
+                   "show 界面呈现 / gate 状态门禁可用性。必填——不从 category 或描述文本推导"
+                   "（2026-12-17 第一性原理裁决：校验类规则曾被词检当禁令渲染成「执行被禁操作」）。"),
         Field("desc", "desc", LLM, required=True),
         Field("entities_involved", "entities_involved", LLM, required=True),
         Field("constrained_entity", "constrained_entity", LLM,
@@ -222,6 +227,13 @@ OBJECT_SCHEMA: dict[str, list[Field]] = {
                    "多实体 BR 必须显式填写增删改 subject 实体；转换/结构/UI 对称规则取任一 involved 实体并在 note 注明。"),
         Field("source_ref", "source_ref", LLM, required=True),
         Field("note", "note", LLM),
+        Field("bound_op", "bound_op", LLM, required=False,
+              desc="被约束操作名（或 EO id）的显式绑定——仅当规则原文不含操作词、S1 构造期"
+                   "解析链（gated_transition_id → EO 操作名/动词同义 → 禁动词）全部落空时填写；"
+                   "缺省由 S1 解析，解析失败拒绝建案并告警（2026-12-17 第一性原理裁决）。"),
+        Field("gated_transition_id", "gated_transition_id", LLM, required=False,
+             desc="gate 类规则显式绑定的被门禁转换 id（T-xxx）：文本无状态门禁词时 S1 只做 RO 关联到该转换的用例；"
+                  "XC 派生规则由 P2 自动透传 target_transition。"),
         Field("branch_dimensions", "branch_dimensions", LLM,
               derived_from="add_br 显式参数第一优先；note.branch_dimension 遗留形态归一化（';'/'；'分隔、去重保序、esc）",
               desc="该 BR 治理的分支维度名列表（结构关系，非自由文本）。顶层字段，C20 覆盖/C28 钩子校验读此。"),
@@ -230,8 +242,8 @@ OBJECT_SCHEMA: dict[str, list[Field]] = {
               desc="硬/软执行类别。由 restrictive 确定性派生（True→mandatory，False→conditional），LLM 不写。"
                    "原 signal_type=field_constraint→mandatory 显式迁移与 desc 强词推导已删（词检不可复现）。"),
         Field("restrictive", "restrictive", LLM, required=False,
-              desc="拦截性规则布尔标记（原 signal_type=restrictive 信号的替换，S1 负向测试/Type7 闸门经 P2 消费）。"
-                   "默认 False，仅拦截性规则显式 True；desc 词检无法复现（17 条含禁止词而非拦截 + 33 条拦截无禁止词）。"
+              desc="拦截性规则布尔标记。kind ∈ {reject, confirm, gate} 时由 add_br 派生为 True"
+                   "（kind 是更强的声明，restrictive 是其子集）；其余 kind 默认 False。"
                    "restrictive 是 enforcement 的派生源（True→mandatory，False→conditional）。"),
     ],
     "op_link": [

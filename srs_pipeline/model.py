@@ -7,7 +7,7 @@ import warnings
 from datetime import datetime, timedelta, timezone
 
 from .builders import N
-from .constants import LOCAL_LABEL as _LOCAL
+from .constants import BR_INTERCEPTIVE_KINDS, LOCAL_LABEL as _LOCAL
 from .constants import XC_DESC_TPL, XC_LEGACY_RE
 from .escape import esc
 from .schema import validate_llm
@@ -143,6 +143,27 @@ def derive_enforcement(restrictive: bool) -> str:
     """enforcement 派生：restrictive=True→mandatory，否则 conditional。"""
     return "mandatory" if restrictive else "conditional"
 
+
+def derive_time_trait(tid: str, traits: list, preconditions) -> list:
+    """traits.time_sensitive 派生：有 time 前置 ⇔ 含 time_sensitive（写入期 fail-fast）。
+
+    第一性原理（2026-12-17 裁决）：时效 trait 必须有可执行的时间边界前置背书。
+    手标 time_sensitive 而无 time 前置 → 用例只能凭空编造「接近截止时间/已过期」
+    两条变体（PT017 t06/t30/t63 六个 bogus 案）；有 time 前置而未标 → S1/V06
+    看不到时效义务，不声明 time_control。两向都是数据错误，写入期即拒。
+    """
+    has_time = any(isinstance(p, dict) and p.get("type") == "time"
+                   for p in (preconditions or []))
+    out = [t for t in traits if t != "time_sensitive"]
+    if "time_sensitive" in traits and not has_time:
+        raise ValueError(
+            f"trans[{tid}] traits 手标 time_sensitive 但无 type=time 前置条件："
+            f"时效边界须以 precond(..., ptype=\"time\") 声明，由框架派生 trait；"
+            f"非时间边界转换请删除该 trait")
+    if has_time:
+        out.append("time_sensitive")
+    return out
+
 class DomainModel:
     def __init__(self, source, document_scope="", version=SCHEMA_VERSION):
         self.meta = {"version": version, "generated_at": _now(),
@@ -173,6 +194,8 @@ class DomainModel:
         # 真相源在 P1 数据层,而非 P2/S1 引擎硬编码。P2 读取 p1._context.
         # prohibition_config,缺省时用 P2 的通用兜底。
         self.prohibition_config: dict = {}
+        # 相位推导配置(phase_config)：spine=相位脊柱列，P2 据此校准表维 fa。
+        self.phase_config: dict = {}
         # 角色→可执行操作权限。第一性原理:权限矩阵的单一真相源在 P1 数据层
         # (而非 case_spec 手写矩阵)——由授权类 BR(如"机构管理员对本机构的项目
         # 进行管理")与各操作的角色归属汇总。V07 校验器从 _context.permissions
@@ -277,6 +300,7 @@ class DomainModel:
                                "expected_results": expected_results, "traits": [],
                                "direction": direction, "priority": priority,
                                "source_ref": source_ref, "note": note})
+        traits = derive_time_trait(tid, list(traits or []), preconditions)
         t = {"id": tid, "entity": entity, "dimension": dimension,
              "from": frm, "to": to, "action": action, "role": role,
              "preconditions": list(preconditions),
@@ -345,18 +369,24 @@ class DomainModel:
         self._record_api("add_xc")
         return self
 
-    def add_br(self, bid, category, desc, entities_involved, source_ref,
+    def add_br(self, bid, category, kind, desc, entities_involved, source_ref,
                note=None, constrained_entity=None,
-               branch_dimensions=None, restrictive=False):
-        validate_llm("br", {"bid": bid, "category": category, "desc": desc,
+               branch_dimensions=None, restrictive=False, bound_op=None,
+               gated_transition_id=None):
+        validate_llm("br", {"bid": bid, "category": category, "kind": kind,
+                            "desc": desc,
                             "entities_involved": entities_involved,
                             "source_ref": source_ref,
                             "note": note, "constrained_entity": constrained_entity,
                             "branch_dimensions": branch_dimensions,
-                            "restrictive": restrictive})
+                            "restrictive": restrictive, "bound_op": bound_op,
+                            "gated_transition_id": gated_transition_id})
         # 单实体 BR 的受约束实体是唯一元素：确定性派生（LLM 缺失/多实体时由 C24 兜底）
         if constrained_entity is None and len(entities_involved) == 1:
             constrained_entity = entities_involved[0]
+        # 拦截性 kind ⇒ restrictive=True（kind 是更强的声明，restrictive 为其子集）
+        if kind in BR_INTERCEPTIVE_KINDS:
+            restrictive = True
         # branch_dimensions＝第一优先的显式参数；note.branch_dimension＝遗留形态
         # （字符串 ';'/'；' 分隔或列表），框架归一化：去重保序、逐项 esc、剥离 note 键。
         dims = []
@@ -374,13 +404,15 @@ class DomainModel:
                     if k != "branch_dimension"}
         self._check_dup("br", bid, self.business_rules)
         self.business_rules.append({
-            "id": bid, "category": category, "desc": esc(desc),
+            "id": bid, "category": category, "kind": kind, "desc": esc(desc),
             "entities_involved": list(entities_involved),
             "constrained_entity": constrained_entity,
             "enforcement": derive_enforcement(bool(restrictive)),
             "restrictive": bool(restrictive),
             "source_ref": esc(source_ref),
-            "note": _esc_note(note), "branch_dimensions": dims})
+            "note": _esc_note(note), "branch_dimensions": dims,
+            "bound_op": (esc(bound_op) if bound_op else None),
+            "gated_transition_id": (esc(gated_transition_id) if gated_transition_id else None)})
         self._record_api("add_br")
         return self
 
@@ -486,6 +518,22 @@ class DomainModel:
         validate_llm("prohibition_config", config or {})
         self._record_api("set_prohibition_config")
         self.prohibition_config = dict(config or {})
+        return self
+
+    def set_phase_config(self, config: dict):
+        """声明相位推导配置(phase_config)。P2 读取 p1._context.phase_config。
+
+        spine: [entity, dimension] —— 相位脊柱列（流程表主维）。声明后表维
+        first-appearance 秩按主维行相位校准（同行多列同相位），未声明保持列内秩。
+        示例:
+            m.set_phase_config({"spine": ["E-XM", "项目状态"]})
+        """
+        cfg = dict(config or {})
+        sp = cfg.get("spine")
+        if sp is not None and not (isinstance(sp, (list, tuple)) and len(sp) == 2):
+            raise ValueError("phase_config.spine 须为 [entity, dimension]")
+        self._record_api("set_phase_config")
+        self.phase_config = cfg
         return self
 
     def add_action_verbs(self, verbs):
@@ -644,6 +692,7 @@ class DomainModel:
             entities_out.append(ee)
         return {"_meta": self.meta,
                 "_context": {"prohibition_config": self.prohibition_config,
+                            "phase_config": self.phase_config,
                             "permissions": self._permissions_with_op_roles()},
                 "domain_model": {
                     "entities": entities_out, "roles": self.roles,
@@ -882,6 +931,7 @@ class DomainModel:
                 "event_ref_count": sum(1 for p in pre if p["type"] == "event_ref"),
                 "constraint_count": sum(1 for p in pre
                                       if p["type"] == "constraint"),
+                "time_count": sum(1 for p in pre if p["type"] == "time"),
                 "state_ref_resolved_count": sum(1 for p in sr if p.get("ref")),
                 "state_ref_unresolved_count": sum(1 for p in sr
                                                  if not p.get("ref"))},
@@ -963,6 +1013,10 @@ class DomainModel:
             note = b.get("note")
             if isinstance(note, dict) and note.get("comment"):
                 note["comment"] = rw(note["comment"])
+            # BR 被门禁转换引用同属交叉引用：局部标签（t22）→ 正式号；手写正式号
+            # （T-022）是位置号，转换增删后漂移——数据层一律写局部标签（2026-12-22）
+            if b.get("gated_transition_id"):
+                b["gated_transition_id"] = rw(b["gated_transition_id"])
         for i in self.invalid_transitions:
             if i.get("reason"):
                 i["reason"] = rw(i["reason"])

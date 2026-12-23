@@ -65,6 +65,8 @@ class CheckResult:
             "V09": "去重检查通过：无重复 (givens,when,thens) 合并、单例实体未复制",
             "V10": "覆盖矩阵检查通过：每个模型化义务（T-*/EO-*/RO-BR-*/IT）均有 source_ids/embedded_brs 用例引用，状态机状态全覆盖",
             "V11": "聚合门禁镜像检查通过：所有 composition 父容器阶段转换的目标态相位 ≥ 子记录同动作转换的 from 态相位，无跨主体里程碑倒挂",
+            "V13": "Then 接地检查通过：每条 Then 的预期结果均可追溯到 SRS 派生文本/状态机结构/属性描述（字段校验约束被 desc 蕴含），pending_observable 显式豁免",
+            "V12": "stage_hint 锚一致性检查通过：stage_hint 锚定的 EO 独立案相位均不低于其声明绑定转换（排除出生边）的 to 态引擎表相位，anchor_state 入口态与绑定转换 from 态一致且已落实为 Given，无声明锚丢失",
         }
         return reasons.get(self.check_id, "检查通过，无违规项")
 

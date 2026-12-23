@@ -59,10 +59,12 @@ def _reached_states_by_dim(procs: list, name_to_id: dict) -> dict:
     return reached
 
 
-def _obligation_coverage(model: dict, procs: list) -> tuple[list, list]:
-    """返回 (未覆盖义务列表, note 片段列表)。"""
+def _obligation_coverage(model: dict, procs: list, refused: set | None = None) -> tuple[list, list]:
+    """返回 (未覆盖义务列表, note 片段列表)。refused = S1 显式拒绝建案的 RO id
+    （output.refused_obligations，When 不可执行）：是留痕的非覆盖，不计缺口。"""
     missing = []
     notes = []
+    refused = refused or set()
 
     to_ids = {t["id"] for t in model.get("transition_obligations", []) or []}
     eo_ids = {e["id"] for e in model.get("entity_obligations", []) or []}
@@ -109,12 +111,13 @@ def _obligation_coverage(model: dict, procs: list) -> tuple[list, list]:
 
     # BR 覆盖(source_ids + embedded_brs; XC 豁免)
     covered_br = (src_covered & br_ids) | embedded_covered | xc_causal_ids
-    miss_br = sorted(br_ids - covered_br)
+    miss_br = sorted(br_ids - covered_br - refused)
     if miss_br:
         missing.append({"kind": "business_rule", "missing": miss_br})
-    notes.append(f"BR {len(br_ids) - len(miss_br)}/{len(br_ids)}"
+    _n_ref = len(refused & br_ids)
+    notes.append(f"BR {len(br_ids) - len(miss_br) - _n_ref}/{len(br_ids)}"
                  f"(embedded {len(embedded_covered & br_ids)}, "
-                 f"xc_causal {len(xc_causal_ids)})")
+                 f"xc_causal {len(xc_causal_ids)}, refused {_n_ref})")
 
     # IT 覆盖
     miss_it = sorted(it_ids - src_covered)
@@ -158,7 +161,11 @@ def check(output: dict, spec: dict) -> CheckResult:
         return res
 
     procs = get_procedures(output)
-    ob_missing, notes = _obligation_coverage(model, procs)
+    _refused = {str(r.get("id")) for r in output.get("refused_obligations", []) or []}
+    ob_missing, notes = _obligation_coverage(model, procs, _refused)
+    if _refused:
+        res.evidence.append({"refused_obligations": sorted(_refused),
+                             "note": "S1 拒绝建案（When 不可执行），见 output.refused_obligations"})
     for m in ob_missing:
         res.fail({"obligation_kind": m["kind"],
                   "missing_obligation_ids": m["missing"][:10],

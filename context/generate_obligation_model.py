@@ -304,6 +304,35 @@ if _alias_map:
             if _lt:
                 _o["linked_transitions"] = list(dict.fromkeys(
                     _folded_trans.get(x, x) for x in _lt))
+    # 5b) op expected_results 别名规范化（解释层文本归一；P1 转录原文不动）。
+    #     op 期望文本逐字引用 P1 转录（如「预通知状态变为已发送/待确认」）——
+    #     斜杠并立对正是别名声明所裁决的歧义原文。op 所属实体在该维度有别名
+    #     声明且 op 链接该维度转换时，把 f"{alias}/{canonical}"（含反序）
+    #     折叠为 canonical（精确串匹配，零子串误伤），warning 审计。
+    _dim_tids = {}
+    for _t in p1["state_and_flow"]["transitions"]:
+        _dim_tids.setdefault((_t["entity"], _t["dimension"]), set()).add(_t["id"])
+    for _e in p1["domain_model"]["entities"]:
+        for _o in _e.get("operations", []):
+            _lt = set(_o.get("linked_transitions") or [])
+            if not _lt:
+                continue
+            for (_aent, _adim), _m2 in _alias_map.items():
+                if _aent != _e["id"] or not (_lt & _dim_tids.get((_aent, _adim), set())):
+                    continue
+                for _a, _c in _m2.items():
+                    _hit = False
+                    for _pat in (f"{_a}/{_c}", f"{_c}/{_a}"):
+                        for _i, _er in enumerate(_o.get("expected_results") or []):
+                            if isinstance(_er, str) and _pat in _er:
+                                _o["expected_results"][_i] = _er.replace(_pat, _c)
+                                _hit = True
+                    if _hit:
+                        _alias_warnings.append(
+                            {"category": "state_alias",
+                             "desc": f"{_aent}.{_adim}: op {_o.get('name')!r} "
+                                     f"expected_results 斜杠对 → {_c!r}"
+                                     f"（别名声明解释层归一）"})
     for _xc in p1["constraints"]["cross_entity"]:
         for _k in ("source_transition", "target_transition"):
             if _xc.get(_k) in _folded_trans:
@@ -697,6 +726,24 @@ def derive_coverage_priority(t):
         return "high"
     return "medium"
 
+# 状态断言句判定（2026-12-17 第一性原理裁决）：「{任意维度}状态+翻转/出生动词」
+# 句 = 元组冗余散文复述，跨实体副作用断言自证据转换元组合成，禁散文透传
+# （与 nodes/s1_generation._FLIP_SENT_RE、srs_pipeline/validate C35 同构；
+# 出生句「初始为」= (frm=None→X) 元组复述，v3 手术同裁决扩展）。
+_FLIP_SENT_RE = re.compile(r"[一-鿿]{1,8}状态(?=(?:变为|转为|变成|置于|流转|进入|变更为|初始为|初始化为))")
+
+
+def _strip_flip_prose(text):
+    """截除状态断言子句（维度词邻接翻转/出生动词起，至下个 ，,。；； 边界），保留叙事。"""
+    spans = []
+    for m in _FLIP_SENT_RE.finditer(text):
+        nxt = re.search(r"[，,。；;]", text[m.end():])
+        spans.append((m.start(), m.end() + nxt.start() if nxt else len(text)))
+    for s, e in sorted(set(spans), reverse=True):
+        text = text[:s] + text[e:]
+    return text.strip("，,。；; ")
+
+
 def derive_side_effects(t):
     """Merge two channels, dedup by (target_entity, target_dimension)."""
     se = {}
@@ -707,17 +754,28 @@ def derive_side_effects(t):
             # R.to is entity_id; find the original transition (P1 原转换, not split)
             # Use evidence_transitions to find tid belonging to R.to
             target_dim = None
+            ev_t = None
             for etid in r.get("evidence_transitions", []):
                 p1_t = p1_transitions_by_id.get(etid)
                 if p1_t and p1_t["entity"] == r["to"]:
                     target_dim = p1_t["dimension"]
+                    ev_t = p1_t
                     break
             key = (r["to"], target_dim)
             if key not in se:
+                desc = r.get("desc", "")
+                # 第一性原理裁决：desc 里的翻状态子句 = 证据转换元组的散文复述，
+                # 截除后自元组合成机械断言；非派生叙事（如「记入申请人台账」）保留
+                if ev_t is not None and _FLIP_SENT_RE.search(desc):
+                    narrative = _strip_flip_prose(desc)
+                    frm, to_v = ev_t.get("from"), ev_t.get("to")
+                    flow = (f"状态流转：{frm}→{to_v}" if frm
+                            else f"状态转换为{to_v}" if to_v else "")
+                    desc = "；".join(x for x in (narrative, flow) if x) or desc
                 se[key] = {
                     "target_entity": r["to"],
                     "target_dimension": target_dim,
-                    "effect_desc": r.get("desc", "")
+                    "effect_desc": desc
                 }
     # Channel 2: expected_results containing other-entity state change
     for er in t.get("expected_results", []):
@@ -2749,6 +2807,10 @@ for br in p1_br:
         "entities_involved": br.get("entities_involved", []),
         "constrained_entity": br.get("constrained_entity"),
         "category": br.get("category"),
+        # 规则可观测形态（P1 显式声明，S1 模板选择的唯一依据；不从 category/文本推导）
+        "kind": br.get("kind"),
+        "bound_op": br.get("bound_op"),
+        "gated_transition_id": br.get("gated_transition_id"),
         "restrictive": br.get("restrictive", False),
         "description": br.get("desc"),
         "enforcement": br.get("enforcement"),
@@ -2767,6 +2829,13 @@ for xc in p1_xc:
     ro_br_counter += 1
     desc = xc.get("desc", "")
     target_cond = xc.get("target_condition", "")
+    # 粒度回填：裸 "状态=Y" 不指明维度（渲染成 "…时，状态=Y" 读者无法定位
+    # 是哪个状态面——XC-008 "状态=已发样" 实为样品状态）。target_dimension
+    # 就在同记录，机械展开为 "{维度}=Y"，不发明信息仅回填既有字段。
+    # 自由文本条件（4.5判类规则句）与 无前缀裸值 不命中，原样保留。
+    m_dim = re.match(r"^状态\s*=\s*(.+)$", target_cond)
+    if m_dim and xc.get("target_dimension"):
+        target_cond = f"{xc['target_dimension']}={m_dim.group(1).strip()}"
     # ── category: keyword-based (primary) + LLM fallback ──
     cat = None
     if "显示" in desc or "展示" in desc:
@@ -2821,12 +2890,18 @@ for xc in p1_xc:
         "constraint_id": xc["id"],
         "entities_involved": [xc["source_entity"], xc["target_entity"]],
         "category": cat,
+        # XC 派生规则 = 跨实体状态门禁（目标态为被门禁操作的前置），形态固定 gate
+        "kind": "gate",
         "restrictive": False,
         "description": f"[来源于{xc['id']}] {target_cond}; {desc}",
         "enforcement": "mandatory",
         "ref_to_existing_br": ref_br,
         "coverage_priority": cp,
         "suggested_action": f"验证跨实体约束: {target_cond}",
+        # 被约束的目标转换（XC.target_transition）原样透传：S1 单规则门禁
+        # 组据此把泛化 When 具体化为被门禁的真实操作（多规则组动作各异，
+        # 维持泛化模板——合并前提是同前置状态而非同动作）。
+        "gated_transition_id": xc.get("target_transition"),
         "source_ref": xc.get("source_ref")
     }
     constraint_obligations.append(ro)
@@ -2887,6 +2962,214 @@ for e in p1["domain_model"]["entities"]:
 # 行事实单一事实源 = P1 state_and_flow.flow_tables（add_flow_table 逐格转录，
 # C33 对账）。缺 flow_tables 即硬错误——不静默回退 BFS，杜绝旧语义复活。
 
+# ---- 相位脊柱校准（phase spine，2026-12-22）----
+# 列内 fa 秩是「本列取值行」的局部序，跨列不可比：19.2 通知状态列 5 个取值行
+# （未发送/待审核/已审核/待确认/已确认 → 0..4），样品状态列 2 个取值行
+# （待核查/已核查 → 0..1），而 已确认 与 已发样 同在「样品发放,作业指导书发送」
+# 行。局部秩直接当相位，使测量审核通知链（发送 P3/确认 P4）排到 样品发放（P1）、
+# 结果提交（P3）之后——PROC-069「预通知穿插」、结果提交先于确认的根因。
+# 脊柱校准：表维状态相位 = 其列首现行 / 出生动作行的「主维相位」（行相位 =
+# 该行及之前最近出现的主维状态 fa；主维 = 脊柱列，由 P1 _context.phase_config
+# .spine 声明）。同行多列同相位，行内先后交 S2 叙事钟与 S3 依赖；无行证据的
+# 状态（操作出生）取生产转换 from 态相位为下限（不 +1，避免链长再次抬相位）。
+# 未声明脊柱的数据源保持列内秩（PT017 不受影响）。
+
+def _table_rows_for(flow_tables: list, branch: str, key: str) -> list:
+    """（指定分支的）流程表行序列 [(row_no, [actions])]。branch 为空时取第一张
+    含 key 列的表（与 _col_rows_for 的全局取表口径一致）。"""
+    for ft in flow_tables or []:
+        if branch and ft.get("branch", "") != branch:
+            continue
+        rows = [(r.get("row"), list(r.get("actions") or []))
+                for r in ft.get("rows") or []]
+        if branch or any((r.get("values") or {}).get(key) for r in ft.get("rows") or []):
+            return rows
+    return []
+
+
+def _action_in_row(action: str, acts: list) -> bool:
+    """转换动作与流程表行动作匹配：相等或逗号分项相等（「样品发放,作业指导书发送」
+    表格可能整格转录或分项转录）。"""
+    if not action:
+        return False
+    a_parts = {x.strip() for x in re.split(r"[,，]", action) if x.strip()}
+    for a in acts or []:
+        b_parts = {x.strip() for x in re.split(r"[,，]", a) if x.strip()}
+        if a_parts & b_parts:
+            return True
+    return False
+
+
+def _phase_spine_spec(p1: dict) -> tuple | None:
+    """读 P1 _context.phase_config.spine → (entity, dimension)；未声明返回 None。"""
+    cfg = (p1.get("_context") or {}).get("phase_config") or {}
+    sp = cfg.get("spine") if isinstance(cfg, dict) else None
+    if isinstance(sp, dict):
+        sp = [sp.get("entity"), sp.get("dimension")]
+    if isinstance(sp, (list, tuple)) and len(sp) == 2 and all(sp):
+        return (str(sp[0]), str(sp[1]))
+    return None
+
+
+def _phase_spine_for(state_info: dict, spec: tuple, flow_tables: list,
+                     transitions: list, branch: str) -> dict | None:
+    """某分支视图的脊柱：{rows: {row_no: 主维相位}, table_rows, primary, start_rows}。
+    主维自身 fa 按列内秩推导（不校准，避免自指）；主维各态起始行 = 列首现行，
+    列未载的追加态（如 进行中）取其出生动作在表中的首行。表早于首个起始行的行
+    取主维初态相位。脊柱列在本视图无表 → None（调用方退回列内秩）。"""
+    ent, dim = spec
+    pkey = f"{ent}.{dim}"
+    pdim = next((d for d in ((state_info.get(ent) or {}).get("dimensions") or [])
+                 if d.get("dimension_name") == dim), None)
+    prows = _col_rows_for(pkey, flow_tables, branch)
+    if pdim is None or not prows:
+        return None
+    pfa, _ = _derive_first_appearance_mapping(
+        ent, dim, pdim.get("states", []), pdim.get("initial", ""),
+        flow_tables, transitions, branch=branch)
+    table_rows = _table_rows_for(flow_tables, branch, pkey)
+    start = {}
+    for s in pfa:
+        rn = next((r for r, vs in prows if s in vs), None)
+        if rn is None:
+            for t in transitions:
+                if (t.get("entity") == ent and t.get("dimension") == dim
+                        and t.get("to") == s):
+                    rn = next((r for r, acts in table_rows
+                               if _action_in_row(t.get("action") or "", acts)), None)
+                    if rn is not None:
+                        break
+        if rn is not None:
+            start[s] = rn
+    # 首个起始行之前的行取主维最小相位（初态）。不能取 pdim.initial：分支视图的
+    # 初态按列内秩可能不为 0（测量审核表首行 受理报名=报名中 是台账快照，
+    # 待开始 反而在第 7 行），否则表头 6 行全被抬到 待开始 的相位。
+    base = min(pfa.values()) if pfa else 0
+    rows = {}
+    for rn, _acts in table_rows:
+        rows[rn] = max([base] + [pfa[s] for s, r0 in start.items() if r0 <= rn])
+    return {"rows": rows, "table_rows": table_rows, "primary": pkey,
+            "start_rows": start, "primary_fa": pfa}
+
+
+def _spine_apply(entity_id: str, dim_name: str, declared: list, declared_set: set,
+                 col_rows: list, transitions: list, spine: dict, fa0: dict,
+                 basis: dict) -> tuple:
+    """脊柱校准核心（见模块注释）。fa0 = 无行证据状态的种子相位（表维为空；
+    叙述维为动作步骤秩，保留给无表证的状态）。
+    ① 列首现行 / 出生动作行有证据的状态取行相位；无证据者取 fa0 种子；
+    ② 正向生产者的 from 态相位为下限（不 +1，避免链长再次抬相位）；回退
+       生产者（归还/撤销/退回）不作下限——已核查→待核查 的回环不得把 待核查
+       抬到 已核查 的相位；from 态本身是回退态（见③）的正向再入生产者
+       （结果退回修改→结果已提交 的 重提）也不作下限——它不是首次到达事件，
+       否则 结果已提交 ↔ 结果退回修改 互相抬相位，不动点发散；
+    ③ 生产者全为回退、且自身有正向后继的回退态取 from+1（from 非回退态）：
+       回退环（结果已提交→结果退回修改→重提）必须排在正向步之后，否则
+       重提 与 回收 互为 guard 依赖，被断环器按 sort_key 乱序；
+    ④ 表维无证据无种子的孤值接续 max+1（叙述维全部有种子，不会落到这）。"""
+    srows = spine["rows"]
+    table_rows = spine["table_rows"]
+
+    def _act_row(action):
+        return next((r for r, acts in table_rows if _action_in_row(action or "", acts)), None)
+
+    producers, fwd_successors = {}, {}
+    for t in transitions:
+        if t.get("entity") != entity_id or t.get("dimension") != dim_name:
+            continue
+        to, frm = t.get("to"), t.get("from")
+        if isinstance(to, str) and to in declared_set:
+            producers.setdefault(to, []).append(t)
+        if (isinstance(frm, str) and frm in declared_set
+                and t.get("direction") != "backward"):
+            fwd_successors.setdefault(frm, set()).add(to)
+    col_row = {}
+    for row_no, vs in col_rows:
+        for v in vs:
+            if v in declared_set and v not in col_row:
+                col_row[v] = row_no
+    # 回退态：生产者全为 backward（结果退回修改/报名退回/退回/已撤销）
+    rollback = {s for s, ps in producers.items() if ps
+                and all(t.get("direction") == "backward" for t in ps)}
+    fa = {}
+    for s in declared:
+        cands = [srows[r] for r in [col_row.get(s)] if r in srows]
+        # 出生动作行只认正向生产者：回退生产者（结果提交，返样→待核查）的行是
+        # 回环行，不是该状态的首次出现
+        cands += [srows[r] for r in (_act_row(t.get("action")) for t in producers.get(s, [])
+                                    if t.get("direction") != "backward")
+                  if r is not None and r in srows]
+        if cands:
+            fa[s] = max(cands)
+        elif s in fa0:
+            fa[s] = fa0[s]
+    changed, _it = True, 0
+    while changed and _it < 1000:            # 回退态不作下限源，理论上必收敛；设上限防 hang
+        _it += 1
+        changed = False
+        for s in declared:
+            prods = producers.get(s, [])
+            if s not in fa and not prods:
+                continue
+
+            def _froms(back: bool) -> list:
+                return [fa[t["from"]] for t in prods
+                        if (t.get("direction") == "backward") == back
+                        and t["from"] not in rollback
+                        and isinstance(t.get("from"), str) and t["from"] in fa]
+
+            target = fa.get(s, -1)
+            fwd, bwd = _froms(False), _froms(True)
+            if fwd:
+                target = max(target, max(fwd))
+            elif bwd and s in rollback:
+                # 回退态：有正向后继（重提）取 from+1；终态回退（已撤销）只取下限。
+                # 非回退态（待核查←样品制备 正向出生）不吃回退生产者的下限
+                target = max(target, max(bwd) + (1 if fwd_successors.get(s) else 0))
+            if target >= 0 and target != fa.get(s):
+                fa[s] = target
+                changed = True
+    if changed:
+        add_warning("phase_spine_fixpoint",
+                    f"{entity_id}.{dim_name}: 脊柱相位下限迭代未收敛（{_it} 轮）")
+    orphans = [s for s in declared if s not in fa]
+    rank = (max(fa.values()) + 1) if fa else 0
+    for s in orphans:
+        fa[s] = rank
+        rank += 1
+    basis["spine_calibrated"] = True
+    basis["spine_primary"] = spine["primary"]
+    basis["spine_rows"] = dict(col_row)
+    if col_rows:
+        basis["appendage_states"] = [s for s in declared if s not in col_row]
+    basis["orphan_states"] = orphans
+    return fa, basis
+
+
+def _spine_calibrated_fa(entity_id: str, dim_name: str, declared: list, declared_set: set,
+                         col_rows: list, transitions: list, spine: dict, basis: dict) -> tuple:
+    """表维脊柱校准入口：无行证据状态无种子。"""
+    return _spine_apply(entity_id, dim_name, declared, declared_set, col_rows,
+                        transitions, spine, {}, basis)
+
+
+def _spine_narrative_fa(entity_id: str, dim_name: str, declared: list, declared_set: set,
+                        transitions: list, spine: dict, fa0: dict, basis: dict) -> tuple | None:
+    """叙述维脊柱校准：至少一个状态的生产动作在脊柱表中有行（报名记录样品状态
+    的 待收样←样品发放）才校准，无表证的状态保留动作步骤秩；全无表证返回 None
+    （纯操作出生的维度维持动作步骤梯）。"""
+    table_rows = spine["table_rows"]
+    has_evidence = any(
+        _action_in_row(t.get("action") or "", acts)
+        for t in transitions if t.get("entity") == entity_id
+        and t.get("dimension") == dim_name and t.get("to") in declared_set
+        for _r, acts in table_rows)
+    if not has_evidence:
+        return None
+    return _spine_apply(entity_id, dim_name, declared, declared_set, [],
+                        transitions, spine, fa0, basis)
+
+
 def _col_rows_for(key: str, flow_tables: list, branch: str = "") -> list:
     """维度列 key 在（指定分支的）流程表中的取值行序列 [(row_no, [values])],
     按行序排列。branch 为空时取第一张含该列的表（主分支）。"""
@@ -2907,15 +3190,19 @@ def _col_rows_for(key: str, flow_tables: list, branch: str = "") -> list:
 def _derive_first_appearance_mapping(entity_id: str, dim_name: str,
                                      states: list, initial: str,
                                      flow_tables: list, transitions: list,
-                                     branch: str = "") -> tuple:
+                                     branch: str = "", spine: dict | None = None) -> tuple:
     """first-appearance 相位推导。返回 (phase_map, basis)。
 
     语义（plan imperative-petting-dove 已裁决）：
     - 表维（本分支流程表含该维度列）：fa = 该列取值首次出现行在「本维度
       取值行序列」中的秩（0 基）；同行多值共享秩（同格斜杠对共置）。
+      spine 非空（P1 声明相位脊柱）时改为脊柱校准：状态相位 = 列首现行 /
+      出生动作行的主维相位（见 _spine_calibrated_fa）。
     - 叙述维（全部流程表均无列）：fa = 动作步骤序——初态=0；状态由
       (entity,dim,action) 产出，同动作产出的多值共享同一秩（同动作共置，
       如 T-066/067 实验室审核→启用/退回修改）；按 P1 tid 序首现定秩。
+      spine 非空且有状态的生产动作在脊柱表中有行时按行校准（见
+      _spine_narrative_fa），无表证的状态保留步骤秩。
     - 表维缺口（声明/被引用但本分支表未载）：appendage 追加——秩接续表证
       max，按首次生产转换（tid 序）排列，同动作分组；无生产者孤值排在其
       后按声明序各占一秩。terminal 不拉满（已撤销=P0 属合法终态）。
@@ -2965,6 +3252,12 @@ def _derive_first_appearance_mapping(entity_id: str, dim_name: str,
             fa[s] = rank
             rank += 1
         basis["orphan_states"] = orphans
+        if spine is not None:
+            res = _spine_narrative_fa(entity_id, dim_name, declared, declared_set,
+                                      transitions, spine, fa, basis)
+            if res is not None:
+                basis["spine_narrative"] = True
+                return res
         return fa, basis
 
     # 表维：first-appearance 秩（同行多值共享秩）
@@ -2978,18 +3271,22 @@ def _derive_first_appearance_mapping(entity_id: str, dim_name: str,
                     row_vals[v] = i
             else:
                 undeclared_values.append(v)
-    # 秩压缩：取值行序 → 0 基连续秩（首取值行=0）
-    fa = {}
-    used_rows = sorted(set(row_vals.values()))
-    row_rank = {ri: rk for rk, ri in enumerate(used_rows)}
-    for s, ri in row_vals.items():
-        fa[s] = row_rank[ri]
     if undeclared_values:
         basis["undeclared_table_values"] = sorted(set(undeclared_values))
         add_warning(
             "flow_table_undeclared_value",
             f"{key}: 流程表列含未声明值 {basis['undeclared_table_values']}"
             f"（声明清单与转录不一致，未入 phase_mapping）")
+    if spine is not None:
+        return _spine_calibrated_fa(entity_id, dim_name, declared, declared_set,
+                                    col_rows, transitions, spine, basis)
+
+    # 秩压缩：取值行序 → 0 基连续秩（首取值行=0）
+    fa = {}
+    used_rows = sorted(set(row_vals.values()))
+    row_rank = {ri: rk for rk, ri in enumerate(used_rows)}
+    for s, ri in row_vals.items():
+        fa[s] = row_rank[ri]
 
     # appendage 追加：声明但表未载的状态——按首次生产转换（tid 序）排列，
     # 同动作分组共享秩；无生产者孤值排其后按声明序
@@ -3036,8 +3333,17 @@ if p1_transitions and not p1_flow_tables:
         "生成 P1（C33 前置校验应已拦截）。" % len(p1_transitions))
 
 _phase_mapping_count = 0
+_spine_spec = _phase_spine_spec(p1)
+if _spine_spec:
+    add_judgment("phase_spine_declared",
+                 f"相位脊柱 = {'.'.join(_spine_spec)}（P1 _context.phase_config.spine）："
+                 f"表维 fa 按主维行相位校准，列内秩不再单独抬相位")
 for entity_id, ent_info in state_info.items():
     for dim_info in ent_info.get("dimensions", []):
+        _sp = None
+        if _spine_spec and (entity_id, dim_info["dimension_name"]) != _spine_spec:
+            _sp = _phase_spine_for(state_info, _spine_spec, p1_flow_tables,
+                                   p1_transitions, "")
         pm, pm_basis = _derive_first_appearance_mapping(
             entity_id,
             dim_info["dimension_name"],
@@ -3045,6 +3351,7 @@ for entity_id, ent_info in state_info.items():
             dim_info.get("initial", ""),
             p1_flow_tables,
             p1_transitions,
+            spine=_sp,
         )
         if pm:
             dim_info["phase_mapping"] = pm
@@ -3053,7 +3360,7 @@ for entity_id, ent_info in state_info.items():
             add_judgment(
                 "phase_mapping_first_appearance",
                 f"{entity_id}.{dim_info['dimension_name']}: fa {len(pm)} 值"
-                f"（{pm_basis.get('dim_kind')}，追加"
+                f"（{pm_basis.get('dim_kind')}{'/spine' if pm_basis.get('spine_calibrated') else ''}，追加"
                 f" {pm_basis.get('appendage_states') or '无'}，孤值"
                 f" {pm_basis.get('orphan_states') or '无'}）"
             )
@@ -3061,7 +3368,9 @@ for entity_id, ent_info in state_info.items():
 # ---- per-branch phase_mapping（first-appearance 表维分行推导）----
 # 凡在某张流程表出现为列的状态维度，均按各分支自己的表推导 fa
 # （分支表序=P1 flow_tables 登记序，首表=主分支）。叙述维无表列，fa 与
-# 分支无关，不建 by_branch；结果型分支值（通过/退回修改）不是流程分支，
+# 分支无关，不建 by_branch——除非声明了相位脊柱且其生产动作在分支表中有行
+# （报名记录样品状态 待发样←受理报名：测量审核表第1行 vs 能力验证表报名第4行），
+# 此时按分支脊柱校准并建 by_branch；结果型分支值（通过/退回修改）不是流程分支，
 # 其归属转换在 S1/S0 回退全局 map。
 _by_branch_count = 0
 _flow_branches = [ft.get("branch", "") for ft in p1_flow_tables
@@ -3069,11 +3378,16 @@ _flow_branches = [ft.get("branch", "") for ft in p1_flow_tables
 for entity_id, ent_info in state_info.items():
     for dim_info in ent_info.get("dimensions", []):
         key = f"{entity_id}.{dim_info['dimension_name']}"
-        if not _col_rows_for(key, p1_flow_tables, ""):
+        _has_col = bool(_col_rows_for(key, p1_flow_tables, ""))
+        if not _has_col and not _spine_spec:
             continue  # 叙述维：fa 与分支无关
         by_branch = {}
         by_branch_basis = {}
         for b in _flow_branches:
+            _sp = None
+            if _spine_spec and (entity_id, dim_info["dimension_name"]) != _spine_spec:
+                _sp = _phase_spine_for(state_info, _spine_spec, p1_flow_tables,
+                                       p1_transitions, b)
             pm_b, basis_b = _derive_first_appearance_mapping(
                 entity_id,
                 dim_info["dimension_name"],
@@ -3082,8 +3396,9 @@ for entity_id, ent_info in state_info.items():
                 p1_flow_tables,
                 p1_transitions,
                 branch=b,
+                spine=_sp,
             )
-            if pm_b:
+            if pm_b and (_has_col or basis_b.get("spine_narrative")):
                 by_branch[b] = pm_b
                 by_branch_basis[b] = basis_b
         if by_branch:
@@ -3300,6 +3615,9 @@ _context = {
     # 流程表行事实透传（first-appearance 相位的单一事实源）：V08 独立复算
     # oracle 的输入——不 import P2 函数，从这份行事实自行重推 fa 对照模型 map
     "flow_tables": p1_flow_tables,
+    # 相位脊柱声明透传（P1 _context.phase_config.spine）：V08 oracle 据此按同一
+    # 契约独立重推脊柱校准 fa（未声明 → 列内秩，PT017 不受影响）
+    "phase_config": (p1.get("_context") or {}).get("phase_config", {}) or {},
     # 状态别名声明透传（已应用于上文全部行事实/转换/状态清单）：解释层裁决
     # 的审计记录——下游与 oracle 看到的都是归一化后的世界
     "state_aliases": (p1.get("state_and_flow", {}) or {}).get("state_aliases") or [],

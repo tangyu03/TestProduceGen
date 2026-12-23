@@ -31,11 +31,13 @@
 """
 from .base import CheckResult, get_procedures, normalize_text
 from models.schema import ObligationType
-from context.entity_operators import entity_operator_set
+from context.entity_operators import entity_operator_set, _names_by_id
 
 CHECK_ID = "V07"
 SYSTEM_ACTORS = {"系统", "system"}
-_S1_DERIVED_TRAITS = {"audit_rejection", "time_sensitive"}
+# authz_negative：授权类 reject 规则案（"只对 X 开放"）——执行者刻意取允许名单外
+# 的角色，权限断言对其定义性反转（2026-12-17 kind 模板）
+_S1_DERIVED_TRAITS = {"audit_rejection", "time_sensitive", "authz_negative"}
 
 
 def _build_matrix(model: dict) -> tuple[dict, set]:
@@ -126,13 +128,64 @@ def check(output: dict, spec: dict) -> CheckResult:
             # 不变量为实体级: actor 必须在该探测实体的操作者集合中
             # (与生成器共用 context/entity_operators 同一份派生,无豁免)。
             entity = (p.get("entity") or "").strip()
-            operators = entity_operators.get(entity, set())
+            # 门禁用例证据链（2026-12-16 单规则门禁重构）：S1 随案申报
+            # gated_transition_ids——When 具体化所用被门禁 TO 的精确身份。
+            # actor 对每个被门禁 TO 的宿主实体都须是操作者（When 一次执行
+            # 覆盖全部申报操作）。无申报时退回 action 名匹配：与唯一 TO
+            # 精确同名的按 TO 宿主实体校验（跨实体门禁，如「提交归档申请」
+            # 属 E-ARC）；多 TO 同名（归属歧义，如「报名」命中 5 个 TO）或
+            # 脚手架动作（尝试执行…/执行被禁操作：…/按规则…，无精确同名
+            # TO）保持原实体级校验。
+            _check_entity = entity
+            # 规则案的被约束操作申报（2026-12-17 kind 模板）：S1 随案申报
+            # rule_op_refs（被约束操作的 EO 身份）——actor 须是该操作的执行
+            # 角色（登录/注销的执行者是普通用户，不是用户表单管理员）。
+            _op_refs = {r for r in (p.get("rule_op_refs") or []) if r}
+            if _op_refs and actor and actor not in SYSTEM_ACTORS:
+                _op_roles = {eo.get("role") for eo in model.get("entity_obligations", []) or []
+                             if eo.get("id") in _op_refs and eo.get("role")}
+                if _op_roles and actor not in _op_roles:
+                    no_perm += 1
+                    res.fail({"temp_id": p.get("temp_id"), "actor": actor,
+                              "entity": entity,
+                              "reason": f"ot={otype} rule-op actor '{actor}' is not a role of "
+                                        f"bound op EO {sorted(_op_refs)} (roles: {sorted(_op_roles)})"})
+                continue
+            _stamped = [tid for tid in (p.get("gated_transition_ids") or []) if tid]
+            _act = (when.get("action") or "").strip()
+            if _stamped:
+                _stamped_set = set(_stamped)
+                _owners = [to for to in model.get("transition_obligations", []) or []
+                           if to.get("id") in _stamped_set]
+                _bad_owners = []
+                for _ow in _owners:
+                    _own_name = _names_by_id(model).get(_ow.get("entity") or "", "")
+                    if _own_name:
+                        _own_ops = entity_operators.get(_own_name, set())
+                        if actor and actor not in SYSTEM_ACTORS and actor not in _own_ops:
+                            _bad_owners.append(f"{_ow.get('id')}@{_own_name}")
+                if _bad_owners:
+                    no_perm += 1
+                    res.fail({"temp_id": p.get("temp_id"), "actor": actor,
+                              "entity": entity,
+                              "reason": f"ot={otype} gated-op actor '{actor}' is not an "
+                                        f"operator of gated TO host(s) {', '.join(_bad_owners)}"})
+                continue
+            if _act:
+                _owners = [to for to in model.get("transition_obligations", []) or []
+                           if (to.get("action") or "") == _act]
+                if len(_owners) == 1:
+                    _own_name = _names_by_id(model).get(
+                        _owners[0].get("entity") or "", "")
+                    if _own_name and _own_name != entity:
+                        _check_entity = _own_name
+            operators = entity_operators.get(_check_entity, set())
             if actor and actor not in SYSTEM_ACTORS and actor not in operators:
                 no_perm += 1
                 res.fail({"temp_id": p.get("temp_id"), "actor": actor,
                           "entity": entity,
                           "reason": f"ot={otype} scaffold-action actor '{actor}' is "
-                                    f"not an operator of entity '{entity}' "
+                                    f"not an operator of entity '{_check_entity}' "
                                     f"(operators: {sorted(operators)})"})
         elif actor in matrix:
             # 非 Type9: actor 对 when.action 在矩阵中应有权限(负向用例依据)

@@ -73,7 +73,10 @@ def gen_xc_mirrors(model, start_seq=1):
                     "source_state": p["ref"]["state"], "target_entity": t["entity"],
                     "target_transition": t["id"],
                     "target_dimension": t["dimension"],
-                    "target_condition": f"状态={t['from']}",
+                    # 与 validate.py C04 同源防漂移：出生转换（from=None）填
+                    # 出生值 to，否则产出 "状态=None"（详见 C04 注释）。
+                    "target_condition":
+                        f"状态={t['from'] if t['from'] is not None else t['to']}",
                     "desc": f"precondition'{p['text']}'",
                     "xc_source": "镜像",
                     "source_ref": t["source_ref"]})           # 输入契约：继承宿主

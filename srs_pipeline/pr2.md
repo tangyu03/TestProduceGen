@@ -43,10 +43,12 @@ from srs_pipeline import DomainModel, N, attr, op, precond, state_ref
 
 def build() -> DomainModel:
     m = DomainModel(source="<文件名>", document_scope="<scope，语法见 §5.6>")
+    # ===== 序 0 相位配置（可选：流程表主维）=====
     # ===== 事件台账（序 1）=====
     m.set_prohibition_config(config={...})
     # 序 2 词表（上行）；序 3 角色（add_role / add_permission）
-    # ===== 序 5→8（实体 / 结构 / 分支 / 转换）=====
+    # ===== 序 5→7（实体 / 结构 / 分支）；序 7b 流程表（add_flow_table）=====
+    # ===== 序 8 转换；序 8b 状态别名（add_state_alias，解释类裁决落点）=====
     # ===== op-转换关联（R14，序 9）=====
     # 序 10 因果、序 11 约束
     # ===== 裁决登记册 =====
@@ -180,6 +182,7 @@ def build() -> DomainModel:
 
 | 序 | 步 | API | 规则 | 零调用处置 |
 |---|---|---|---|---|
+| 0 | 相位配置 | set_phase_config（可选） | 见下「相位配置」 | 流程表仅单维或无主维列时豁免登记 |
 | 1 | 台账 | add_event ×N | §2、R6 | 仅全文无状态变化语句时豁免登记 |
 | 2 | 词表 | set_prohibition_config 限一次 | 动作词根（去名词成分；操作/处理/进行类不入） | 不可为零 |
 | 3 | 角色 | add_role、add_permission | §1.4 检索归并 | 无角色描述时豁免登记 |
@@ -187,16 +190,26 @@ def build() -> DomainModel:
 | 5 | 实体 | add_entity | 见下 | 不可为零 |
 | 6 | 结构 | add_structural | 四元判定 | 单实体文档豁免登记 |
 | 7 | 分支 | add_branch_dimension | R4 | 无分支维度豁免登记 |
+| 7b | 流程表 | add_flow_table ×分支数 | 见下「流程表」 | 有状态转换时不可为零（缺表 P2 fa 推导硬错误） |
 | 8 | 转换 | add_trans（precond/state_ref 随行） | R7–R12（含 initial 创建转换 R7⑥） | 不可为零 |
+| 8b | 状态别名 | add_state_alias（解释类裁决落点） | pr1 清单解释类裁决 | 无解释类裁决时豁免登记 |
 | 9 | op关联 | link_op_transition | R14 | 无状态迁移 op 时豁免登记 |
 | 10 | 因果 | add_causal | R13 | 无直接因果豁免登记 |
 | 11 | 约束 | add_invalid、add_xc、add_br | 见下 | invalid 无明文禁止句豁免登记 |
+
+**流程表（序 7b）细则**：每分支一张（branch=该分支值；非分支文档 `'default'`）。rows 逐行照录文档流程表：`row`=行号（文档行序，严格递增）；`actions`=该行动作名逐字（同格斜杠对等的推断动作放行，行 note 注依据）；`values={'E-XX.维度': [该行**新出现**的取值]}`——只记新出现值（to 态与初态出生行），from 态与持续未变的空格不重复记；行 note 记快照/推断依据。产物列（文件附件/产物）不入 values，但**产物行的动作必须入 actions**（A2「产物行对照」与 C36 依赖）。source_ref=表所在章节。**台账快照≠因果出生**：values 记录的是「该值在文档中何时出现」的事实，出生锚（哪条转换 to=该值、action 取谁）按 pr1 A2 裁决另行落盘，两者不一致时以 A2 标记注明。
+
+**相位配置（序 0）**：`set_phase_config({"spine": [entity, dimension]})` 声明流程表**主维**——贯穿全表、行序即生命周期先后的列（如 项目状态）；声明后各维 first-appearance 秩按主维行相位校准（同行多列同相位），未声明则保持列内秩（跨维不可比，仅单维流程表可接受）。多列并行且无主维的文档不声明并豁免登记。
+
+**状态别名（序 8b）**：`add_state_alias(entity, dimension, alias, canonical, source_ref, note)` 只承载 pr1 清单的**解释类裁决**（同格并列值并为单一状态、跨维度同名值归一等）；转录层（states/events/transitions/flow values）照录原值不动，别名声明表达合并解释，P2 入口按声明归一化。无裁决不声明——别名是解释，不是转录。
+
+**动词回写**：`add_action_verbs(verbs)` / `add_prohibit_keywords(keywords)` 供序 1–11 任何位置发现新词时就地追加（去重），不必回改序 2。
 
 **config 键名**：至少含 `action_verbs` 与 `prohibit_keywords`；`negation_prefixes` 与 `success_hints` 可选（框架有缺省，缺省行为以 `model.py` docstring 为准）。
 
 **角色步细则**：name 原文逐字；无执行者标 readonly；归并仅限同一功能语句或同一章节内指称同一主体的两称（按 §1.4 检索统计章节），写入「角色别名归并」注释段；跨章节管理类称谓分立注册；门户角色与业务主体角色不归并；外部系统/设备注册为 role 并 `note={"external": True}`，框架不支持时映射 `role="system"` 并 note 点名真实主体。permission 的 operations = 具体操作名（限 session/ui/file/query/config 及不改状态 crud）。
 
-**回写清单**（交付前集中核对）：□ 新动词 → action_verbs；□ 新角色（含外部主体）→ add_role；□ 新分支信号 → add_branch_dimension；□ 每个已注册分支维度 → 至少一条 BR 的 note.branch_dimension 承载；□ 斜杠例外/回退动作/系统动作 → operations；□ 权限 → add_permission。
+**回写清单**（交付前集中核对）：□ 新动词 → action_verbs；□ 新角色（含外部主体）→ add_role；□ 新分支信号 → add_branch_dimension；□ 每个已注册分支维度 → 至少一条 BR 的 note.branch_dimension 承载；□ 斜杠例外/回退动作/系统动作 → operations；□ 权限 → add_permission；□ 每个流程表行 → add_flow_table（含产物行动作）；□ pr1 解释类裁决 → add_state_alias，结构类裁决 → 对应结构 + A2 标记；□ 多维流程表的主维 → set_phase_config spine。
 
 **分类**：core = 状态枚举/多步骤多角色/审批链/独立载体/可独立循环（交集归 core），其余 managed。tags：approvable 有审批类转换；multi-state ≥2 维度；expirable 有失效/过期转换或 BR；collaborative 多角色操作同一维度；configurable 有 is_config 属性。
 
@@ -214,7 +227,7 @@ def build() -> DomainModel:
 **invalid**：仅明文禁止的状态转换。**XC**：xc_source 见 §5.2；source_transition 填达 source_state 的生产者转换；镜像可省略（框架补）；联动 target_transition 必填。**BR**：仅规范性约束句，一句一 BR；category 与 restrictive 见 §5.2/§5.3；authorization 角色入 note.role（多角色写列表）；**多实体 BR 必填 constrained_entity**（增删改 → 操作对象；对称规则 → 任一 involved 实体并在 note.comment 注明「代表实体」；平台级约束取最直接受影响实体）；**每个已注册分支维度至少由一条 BR 的 note.branch_dimensions 或 note.branch_dimension 承载**；涉及已注册分支维度 → branch_dimensions 含此维度；系统行为 BR 的 entities_involved = 作用目标实体。
 
 **交付前自查**（分两层）：
-- 可运行机械项——执行环境能跑 Python 时，必须实际执行 `build()`（枚举非法会在 build 期直接抛错，这是免费的第一轮回喂）；并逐条核数：每个事件的 (entity, dimension) 存在于实体表；每条转换 frm/to ∈ 对应 states；**每个维度的 initial 有 frm=None 创建转换**；branch_values 引用的维度已注册；每个非初态有入边或在 terminal 或有孤岛 note；每条 inferred 配对 note；每条登记册有引用；引用的 tid/eid 可定位；**产物字符串无弯引号与箭头（§5.7）**。
+- 可运行机械项——执行环境能跑 Python 时，必须实际执行 `build()`（枚举非法会在 build 期直接抛错，这是免费的第一轮回喂）；并逐条核数：每个事件的 (entity, dimension) 存在于实体表；每条转换 frm/to ∈ 对应 states；**每个维度的 initial 有 frm=None 创建转换**；branch_values 引用的维度已注册；每个非初态有入边或在 terminal 或有孤岛 note；每条 inferred 配对 note；每条登记册有引用；引用的 tid/eid 可定位；**流程表 row 严格递增、列键命中已登记维度、转换端点与动作出现在覆盖分支表（C33）**；**A2 候选（C36 命中）已按 pr1 取证并在 note 落 A2 标记**；**产物字符串无弯引号与箭头（§5.7）**。
 - 语义自查（无机械兜底）——台账正向完备、准入判据（R2/R4/R5/状态面准入）、分支信号已按 §1.4 回查、因果鉴别（R13）、每条登记册裁决有原文依据或明示类推来源。
 
 ## §5 编码规范
@@ -223,14 +236,20 @@ def build() -> DomainModel:
 
 ```python
 m = DomainModel(source, document_scope)
+m.set_phase_config({"spine": [entity, dimension]})  # 序 0，可选：流程表主维；缺省保持列内秩
 m.add_event(eid, entity, dimension, action, actor, precondition, consequence, source_ref)
 m.set_prohibition_config(config)  # 限一次；m.add_action_verbs(verbs); m.add_prohibit_keywords(keywords)
+# add_action_verbs / add_prohibit_keywords：任意序发现新词就地追加（去重）
 m.add_role(id, name, readonly=False); m.add_permission(role, operations)
 m.add_entity(id, name, desc, type="core", tags, attributes, state_dimensions, operations)
 # 维度元素：{"dimension_name": …, "states": [...], "initial": …, "terminal": [...], "inferred": [...], "note": {...}}
 m.add_structural(frm, to, relation_type, cardinality, ownership_dimension, desc, confidence="high", note=None)
 m.add_branch_dimension(dimension, entity, values, impact_scope, evidence, branches)
+m.add_flow_table(branch, rows, source_ref)  # 序 7b，每分支一张（非分支文档 'default'）
+# rows=[{"row": 行号, "actions": [动作名逐字], "values": {"E-XX.维度": [该行新出现取值]}, "note": {...}?}]
+# values 只记新出现值；产物行（文件附件）动作须入 actions；行序=文档行序（C33）
 m.add_trans(tid, entity, dimension, frm, to, action, role, preconditions, expected_results, traits, direction, priority, source_ref, note=None, branch_values=None)
+m.add_state_alias(entity, dimension, alias, canonical, source_ref="", note=None)  # 序 8b：仅承载 pr1 解释类裁决
 m.add_causal(frm, to, desc, trigger, trigger_source, evidence_transitions=None, rollback_propagation=False, confidence="high", note=None)
 m.add_invalid(iid, entity, frm, to, reason, source_ref)
 m.add_xc(xid, source_entity, source_transition, source_state, target_entity, target_dimension, target_condition, desc, source_ref, target_transition=None, xc_source=None)
@@ -286,7 +305,7 @@ precond ptype（先 state_ref 匹配，无法消歧才降级；跨实体同名�
 
 ## §6 协作与降级
 
-**6.1 框架回喂**：校验不通过收到 `[{"check", "labels", "expected"}]`，按 expected 最小修复——只改点名项及其连带依赖（台账简写、state_ref 端点、分支/引用注册、note 锚点），修补 confidence ≤ medium；根源漏事件先补 add_event 再补转换；裁决改判在登记册原条下追加「修订：…」。J 码 = 机制契约（消息自带修法）；C 码：C03 state_ref 端点降级 | C08 组合降级 | C12 crud 关联回填 | C31 分支回填偏差（按 action 词锚重写 target_transition）| C32 首现错挂。
+**6.1 框架回喂**：校验不通过收到 `[{"check", "labels", "expected"}]`，按 expected 最小修复——只改点名项及其连带依赖（台账简写、state_ref 端点、分支/引用注册、note 锚点），修补 confidence ≤ medium；根源漏事件先补 add_event 再补转换；裁决改判在登记册原条下追加「修订：…」。J 码 = 机制契约（消息自带修法）；C 码：C03 state_ref 端点降级 | C08 组合降级 | C12 crud 关联回填 | C31 分支回填偏差（按 action 词锚重写 target_transition）| C32 首现错挂 | C33 流程表行事实对账（行序/列键/端点与动作覆盖）| C34 别名声明对账 | C36 出生锚候选（pr1 A2「产物行对照」机械兜底，warn：按 A2 取证后在转换或行 note 落 A2 标记）。
 **框架覆盖声明**：R 条目与框架校验冲突时，以回喂 expected 为准执行，并在登记册记 `类型：信号冲突`，写明冲突双方与取舍理由；不得以中断或沉默规避，也不得为消 warning 补造数据。当前已知冲突：R7② 唯一承载与 J10、§1.5 稳定 ID 优先与 J7 首-token 解析；R12 共有转换的机读形态见 R12 归属铁律（唯一出处）。曾列「R7① 拆行门禁与 J9」已核实消除：J9 实现自带同动作共创建豁免（note 自报 / 同动作已在父实体 / 携父 state_ref 三出路），与 R7① 现行文本对齐。框架侧修复对应检查后，应从本声明移除该条目。
 
 **6.2 无校验器降级**：无回喂通道时执行 §4 交付前自查全项；能运行 Python 则必须实际执行 `build()` 作为第一道机械校验。

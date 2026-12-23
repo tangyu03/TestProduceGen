@@ -94,6 +94,7 @@ class Validator:
     def run_all(self) -> Report:
         for c in (self.c01_reference_integrity, self.c02_state_structure,
                   self.c03_precondition_structure, self.c04_mirror_integrity,
+                  self.c04b_mirror_role_swap,
                   self.c05_branch_penetration, self.c06_structural_consistency,
                   self.j11_causal_uniqueness, self.c07_causal_consistency,
                   self.c08_composition_sync,
@@ -108,19 +109,21 @@ class Validator:
                   self.c26_inv_event_entity, self.c27_inv_event_coverage,
                   self.c28_inv_branch_br_hook, self.c29_inv_op_ref_entity,
                   self.c30_inv_op_link, self.c31_inv_branch_tt_deviation,
-                  self.c33_flow_tables, self.c34_state_aliases):
+                  self.c33_flow_tables, self.c34_state_aliases,
+                  self.c35_flip_sentence, self.c36_birth_anchor_candidates):
             c()
         for c in (self.j01_landed_apis, self.j02_reference_resolution,
                   self.j03_single_birth, self.j04_first_occurrence_coverage,
                   self.j05_op_transition_hooks, self.j06_orphan_trace,
                   self.j07_schema_compliance, self.j08_pair_gate,
-                  self.j09_companion_creation, self.j10_multi_face_birth,
+                  self.j09_companion_creation,
                   self.j12_document_identity, self.j13_branch_ownership,
                   self.j14_register_trace, self.j15_self_report,
                   self.j16_inferred_pairing, self.j17_identifier_shape,
                   self.j18_no_in_edge, self.j19_xc_contract,
                   self.j20_direction_reconcile, self.j21_tag_reconcile,
-                  self.j22_event_reference, self.j23_stage_hint_gap):
+                  self.j22_event_reference, self.j23_stage_hint_gap,
+                  self.j24_stage_hint_contract):
             c()
         for fn in self._extra:
             fn(self, self.report)
@@ -534,31 +537,6 @@ class Validator:
                     "且未自报同动作共创建",
                     "补 state_ref(parent,...) 或在 note.comment 写'同动作共创建'及父行锚点"),
                     t["id"])
-
-    def j10_multi_face_birth(self):
-        """J10：同动作同实体其他维度出生，须有创建行声明各面初始值。"""
-        r = self.report
-        groups = {}
-        for t in self.m.transitions:
-            if t["from"] is None:
-                groups.setdefault((t["entity"], t["action"]), []).append(t)
-        for (entity, action), ts in groups.items():
-            for i, a in enumerate(ts):
-                for b in ts[i + 1:]:
-                    if a["dimension"] == b["dimension"]:
-                        continue
-                    av, bv = set(a.get("branch_values") or []), \
-                        set(b.get("branch_values") or [])
-                    if av and bv and av.isdisjoint(bv):
-                        continue    # 属不同平行分支，不是同分支多面出生
-                    pattern = f"{b['dimension']}初始为{b['to']}"
-                    text = " ".join(a.get("expected_results", []))
-                    if pattern not in text:
-                        r.warn("J10", self._hint(
-                            a["id"],
-                            f"同动作建立 {entity}.{b['dimension']} 出生 {b['to']!r}，"
-                            f"expected_results 未声明「{pattern}」",
-                            "在该创建行 expected_results 追加对应初始值声明"), a["id"])
 
     def j11_causal_uniqueness(self):
         """J11：同 (frm,to) 只保留一条 add_causal；重复只能升级合并。"""
@@ -985,6 +963,84 @@ class Validator:
                     "二选一：声明 stage_hint（anchor_state 落点，证据=流程表阶段列"
                     "/章节句写入 note.comment）；或修正豁免声明"), e["id"])
 
+    def j24_stage_hint_contract(self):
+        """J24：stage_hint 声明契约——hint 是散文清洗后 op 案的唯一相位锚，
+        写错即静默 no-op（案塌落创建锚，排序事故；2026-12-17 编制结果报告
+        P5→P3 同类）。
+          ① 形态：dict，键 ⊆ {anchor_state, min_phase}；两键可并存
+            （并存取 max，S1 _apply_stage_hint 语义）；
+          ② min_phase：int（bool 不算）且 ≥0；
+          ③ anchor_state：state 非空；三元组必须可解析——entity 缺省归属
+            op 宿主实体，dimension 须属该实体，state 须在该 dimension.states；
+            解析失败 = error（S1 _apply_stage_hint 对解析失败静默返回原相位，
+            hint 无效无告警）。
+        相位值的教义级一致性（效果锚 vs 入口锚）由 Gate V12 对账，此处只管
+        声明可解析——P1 尚无相位表。
+        """
+        r = self.report
+        ent_obj = {e2["id"]: e2 for e2 in self.m.entities}
+        for e in self.m.entities:
+            for o in e["operations"]:
+                h = o.get("stage_hint")
+                if h is None:
+                    continue
+                tag = f"{e['id']}.{o['name']}"
+                if not isinstance(h, dict):
+                    r.error("J24", self._hint(
+                        tag, "stage_hint 非字典——S1 将静默忽略整个提示",
+                        "改为 {anchor_state: {...}} 或 {min_phase: N}"), e["id"])
+                    continue
+                bad = set(h) - {"anchor_state", "min_phase"}
+                if bad:
+                    r.error("J24", self._hint(
+                        tag, f"stage_hint 未知键 {sorted(bad)}"
+                        "（有效键：anchor_state/min_phase）",
+                        "修正键名；未知键被 S1 忽略即静默 no-op"), e["id"])
+                mp = h.get("min_phase")
+                if mp is not None and (isinstance(mp, bool)
+                                       or not isinstance(mp, int) or mp < 0):
+                    r.error("J24", self._hint(
+                        tag, f"min_phase={mp!r} 非 ≥0 整数",
+                        "min_phase 是相位下限声明，取被清散文旧锚（引擎相位表值）"),
+                        e["id"])
+                a = h.get("anchor_state")
+                if a is None:
+                    continue
+                if not isinstance(a, dict) or not str(a.get("state") or "").strip():
+                    r.error("J24", self._hint(
+                        tag, "anchor_state 缺 state 或非字典",
+                        "anchor_state 须含 state；entity/dimension 缺省归属宿主实体"),
+                        e["id"])
+                    continue
+                ent_id = a.get("entity") or e["id"]
+                dim = a.get("dimension")
+                st = str(a["state"]).strip()
+                te = ent_obj.get(ent_id)
+                if te is None:
+                    r.error("J24", self._hint(
+                        tag, f"anchor_state.entity[{ent_id}] 未建模",
+                        f"已登记实体: {sorted(ent_obj)}"), e["id"])
+                    continue
+                if dim is None:
+                    if not any(st in d["states"] for d in te["state_dimensions"]):
+                        r.error("J24", self._hint(
+                            tag, f"anchor_state.state[{st}] 不在实体[{ent_id}]"
+                            "任何维度的 states 中——S1 解析失败即静默 no-op",
+                            "核对状态名拼写，或补声明 dimension"), e["id"])
+                    continue
+                d = self.dims.get((ent_id, dim))
+                if d is None:
+                    r.error("J24", self._hint(
+                        tag, f"anchor_state.dimension[{dim}] 不属于实体[{ent_id}]",
+                        f"{ent_id} 已建模维度: "
+                        f"{[dd['dimension_name'] for dd in te['state_dimensions']]}"),
+                        e["id"])
+                elif st not in d["states"]:
+                    r.error("J24", self._hint(
+                        tag, f"anchor_state.state[{st}] 不在 {ent_id}.{dim}"
+                        ".states 中",
+                        f"{ent_id}.{dim} 已建模状态: {d['states']}"), e["id"])
+
     # 1. 引用完整性
     def c01_reference_integrity(self):
         r = self.report
@@ -1170,10 +1226,22 @@ class Validator:
                     xid = f"XC-{seq:03d}"
                     # 反查生产者：source_entity 上到达 source_state 的转换
                     # （与 P2 find_to_by_state 同语义，first-match）。
-                    producer = next((tp["id"] for tp in self.m.transitions
-                                     if tp["entity"] == p["ref"]["entity"]
-                                     and tp["dimension"] == p["ref"]["dimension"]
-                                     and tp["to"] == p["ref"]["state"]), None)
+                    _cands = [tp for tp in self.m.transitions
+                              if tp["entity"] == p["ref"]["entity"]
+                              and tp["dimension"] == p["ref"]["dimension"]
+                              and tp["to"] == p["ref"]["state"]]
+                    # 自环（from==to，如到期提醒）不建立状态，有真生产者时避开
+                    _real = [tp for tp in _cands if tp["from"] != tp["to"]]
+                    producer = ((_real or _cands) or [None])[0]
+                    producer = producer["id"] if producer else None
+                    # target_condition 填消费者转换的状态语境：正常转换填 from
+                    # （前置态读法，语料惯例）；出生转换 from=None，填出生值 to
+                    # ——盲填 from 曾产出 "状态=None"（XC-020/021/022、XC-005），
+                    # S1 渲染泄漏 "目标：状态=None"，P2 共享派生
+                    # parse_target_condition 把 "状态=Y" 当 to_state，
+                    # is_aggregate_target("None") 直接跳过派生。与手动 XC-001
+                    # （出生转换条件=出生值）惯例一致。
+                    cond_state = t["from"] if t["from"] is not None else t["to"]
                     self.m.cross_entity.append({
                         "id": xid, "source_entity": p["ref"]["entity"],
                         "source_transition": producer or t["id"],
@@ -1181,12 +1249,61 @@ class Validator:
                         "target_entity": t["entity"],
                         "target_transition": t["id"],
                         "target_dimension": t["dimension"],
-                        "target_condition": f"状态={t['from']}",
+                        "target_condition": f"状态={cond_state}",
                         "desc": f"precondition'{p['text']}'",
                         "xc_source": "镜像",
                         "source_ref": t["source_ref"]})   # 输入契约：继承宿主
                     covered.add(t["id"])
                     r.fix(f"C04: 补镜像 {xid}（源自 {t['id']} 的跨实体前置条件）")
+
+    # 4b. 镜像字段角色换位（self-mirror 修复）
+    def c04b_mirror_role_swap(self):
+        """镜像 XC 字段角色倒置修复：source_transition == target_transition
+        （self-mirror）。合法镜像的 source 侧是使能者（生产者转换+其状态），
+        target 侧是消费者（持有跨实体前置条件的转换+其状态语境）；转换不能
+        消费自身前置。LLM 抽取可能把两侧填反（如载体归档任务 XC-001：两侧都
+        指向 T-019，使能者信息（载体/已登记）落在 target_* 字段，cond=已登记
+        是使能者状态）——J19 因两侧自洽（同一转换既当生产者又当消费者）而
+        漏检。修复：字段换位 + 按 C04 惯例重导 target_condition，全部取值
+        来自既有记录与转换，不发明信息。"""
+        r = self.report
+        for x in self.m.cross_entity:
+            st, tt = x.get("source_transition"), x.get("target_transition")
+            if x.get("xc_source") != "镜像" or not st or st != tt:
+                continue
+            # 倒置形态：使能者信息在 target_* 字段，消费者即 source_transition
+            enabler_entity = x.get("target_entity")
+            m = re.match(r"状态\s*=\s*(.+)", x.get("target_condition", "") or "")
+            enabler_state = m.group(1).strip() if m else None
+            consumer_tid = st
+            ct = self.trans.get(consumer_tid)
+            if not enabler_entity or not enabler_state or ct is None:
+                r.warn("C04b", self._hint(
+                    x["id"], "self-mirror 镜像记录无法机械换位"
+                    f"（target_entity={x.get('target_entity')!r}, "
+                    f"target_condition={x.get('target_condition')!r}）",
+                    "人工改写为合法镜像：source=使能者(生产者+状态)，"
+                    "target=消费者转换+状态语境"), x["id"])
+                continue
+            _cands = [tp for tp in self.m.transitions
+                      if tp["entity"] == enabler_entity
+                      and tp["to"] == enabler_state]
+            # 自环（from==to，如到期提醒）不建立状态，有真生产者时避开
+            _real = [tp for tp in _cands if tp["from"] != tp["to"]]
+            _pick = (_real or _cands or [None])[0]
+            producer = _pick["id"] if _pick else None
+            cond_state = ct["from"] if ct["from"] is not None else ct["to"]
+            x.update({
+                "source_entity": enabler_entity,
+                "source_transition": producer or consumer_tid,
+                "source_state": enabler_state,
+                "target_entity": ct["entity"],
+                "target_transition": consumer_tid,
+                "target_dimension": ct["dimension"],
+                "target_condition": f"状态={cond_state}"})
+            r.fix(f"C04b: {x['id']} self-mirror 字段角色换位重建"
+                  f"（source={enabler_entity}/{enabler_state}←{producer}，"
+                  f"target={consumer_tid} cond=状态={cond_state}）")
 
     # 5. 分支穿透
     def c05_branch_penetration(self):
@@ -1398,6 +1515,11 @@ class Validator:
     def c12_operations(self):
         r = self.report
         nonstate = {"session", "ui", "file", "query", "config"}
+        # 流程表行动作全集：出现在流程表行的操作有行位证据（该行的状态列
+        # 即其环节）；不在任何行的 §20.x 功能调整操作必须显式声明环节锚。
+        _ft_acts = {a for ft in (getattr(self.m, "flow_tables", None) or [])
+                    for row in (ft.get("rows") or [])
+                    for a in (row.get("actions") or [])}
         for e in self.m.entities:
             seen, actions = set(), {t["action"] for t in self.m.transitions
                                     if t["entity"] == e["id"]}
@@ -1407,7 +1529,11 @@ class Validator:
                     r.error("C12", self._hint(
                         ref, f"category 非法: {o['category']!r}",
                         "改为 OP_CATEGORIES 之一", f"合法值: {OP_CATEGORIES}"))
-                if not o.get("expected_results"):
+                if not o.get("expected_results") and \
+                        "expected_results 置空" not in \
+                        (((o.get("note") or {}).get("comment")) or ""):
+                    # 2026-12-17 第一性原理裁决：纯翻状态操作 ER 清空合法（翻状态
+                    # 断言由关联转换元组承载），仅无标记的意外空置报错
                     r.error("C12", self._hint(
                         ref, "expected_results 至少 1 条",
                         "补充可观察结果（含提示语）；原文未述以操作名短语补 + inferred"))
@@ -1416,6 +1542,20 @@ class Validator:
                 seen.add(o["name"])
                 if o["category"] in nonstate and o["name"] in actions:
                     r.warn("C12", "无状态操作疑似误入 transitions（铁律13）", ref)
+                # 环节锚检查（2026-12-17）：无状态落点操作缺省锚宿主实体创建态
+                # （P0）——「对其他实体记录的后续环节操作」（机构代码导入/
+                # 批量处理类）会静默错位到项目初期。stage_hint 与流程表行
+                # 证据二者必居其一，把缺省锚从静默默认变成显式声明；查询类
+                # 仅需对象存在，创建态缺省恒成立，豁免；A9 处置②（note 载明
+                # 「确属创建期」的表单区操作，如另存常用）显式豁免。
+                if (o["category"] in nonstate and o["category"] != "query"
+                        and not o.get("stage_hint") and o["name"] not in _ft_acts
+                        and "确属创建期" not in (o["note"].get("comment") or "")):
+                    r.warn("C12", self._hint(
+                        ref, "无状态落点操作未声明环节锚（stage_hint）且无流程表行证据",
+                        "缺省锚宿主实体创建态（P0），对记录的后续环节操作会错位",
+                        "补 stage_hint={anchor_state:…}（锚对象实体的状态）"
+                        "或在 note 注明确属创建期"))
                 if o["category"] == "crud":
                     # 4.4⑤ 回填两种合法形态: ①局部标签引用(如 "对应转换 t01;tp01",
                     # 铁律14 编号一律局部标签, 或框架改写后的 T-xxx); ②显式注明
@@ -2306,3 +2446,111 @@ class Validator:
                     "别名值在流程表列与转换端点均无出现",
                     "转录未照录该值而声明并入——声明悬空；核对文档原格，"
                     "确无此值则删除本声明"))
+
+    def c35_flip_sentence(self):
+        """C35：状态断言句禁手写（2026-12-17 第一性原理裁决）。
+
+        转换 expected_results 中出现「{任意维度}状态+翻转/出生动词」句 =
+        action/from/to 元组的冗余散文复述——含跨维度复述（任务转换 ER 复述载体
+        元组）与出生句「初始为」（(frm=None→X) 元组复述，v3 手术同裁决扩展）；
+        状态断言由渲染期自元组合成（S1「状态流转」Then），builder 手写必然漂移
+        （t60「提交评价」案、PROC-010 出生句寄生案）。note.comment 标注
+        逐字/verbatim 的文档引文豁免。属性操作（op）的 ER 状态声明是属性变更的
+        合法表达，不在本检查范围（C12 管辖）。"""
+        flip_re = re.compile(r"[一-鿿]{1,8}状态(?=(?:变为|转为|变成|置于|流转|进入|变更为|初始为|初始化为))")
+        for t in self.m.transitions:
+            comment = ((t.get("note") or {}).get("comment")) or ""
+            if "逐字" in comment or "verbatim" in comment:
+                continue
+            for er in t.get("expected_results") or []:
+                er_text = str(er)
+                if flip_re.search(er_text):
+                    self.report.error("C35", self._hint(
+                        f"transition[{t.get('id')}] expected_results {er_text[:40]!r}",
+                        "状态断言句手写（维度词+翻转/出生动词，含跨维度复述）",
+                        "删除该句：状态断言由渲染期自 action/from/to 合成，"
+                        "expected_results 只留元组外可观察结果"))
+
+    def c36_birth_anchor_candidates(self):
+        """C36：出生锚候选提醒（pr1_clarify.md A2 的机械兜底，warn）。
+
+        台账快照≠因果出生：列值 V 在行 R 首现 ≠ R 行动作产生 V（2026-12-14
+        PROC-015 / 2026-12-23 PROC-018 同类误判）。因果语义无法机检，这里只
+        复现 A2 的可机检信号「产物行对照」：
+        ① V 首现行 R 的承载动作不点名该状态面（与维度名/实体名/值名的最长
+           公共子串 <2 字）；
+        ② 同文档另有行动作点名该状态面（产物行候选，如 编制缴纳测量审核
+           费用通知 vs 缴费通知单）；
+        ③ 数据层把 V 的非创建出生挂在 R 行动作上（该动作有 frm≠None、to=V
+           的转换）——创建出生（frm=None，R7⑥）不检。
+        行 note 或该转换 note 含 A2 裁决标记（A2/快照/裁决/台账）视为已裁决。
+        命中只提醒按 A2 核对（产物列、操作描述），不是裁决。"""
+        def lcs(a, b):
+            best = 0
+            for i in range(len(a)):
+                for j in range(len(b)):
+                    k = 0
+                    while i + k < len(a) and j + k < len(b) and a[i + k] == b[j + k]:
+                        k += 1
+                    best = max(best, k)
+            return best
+
+        names = {e.get("id"): str(e.get("name") or "") for e in self.m.entities}
+        marker = re.compile(r"A2|快照|裁决|台账")
+        producers = {}
+        creators = set()
+        for t in self.m.transitions:
+            if t.get("to"):
+                if t.get("from") is None:
+                    creators.add((t["entity"], t["action"]))
+                else:
+                    producers.setdefault((t["entity"], t["dimension"], t["to"]), []).append(t)
+        all_rows = [(ft.get("branch", ""), r) for ft in self.m.flow_tables
+                    for r in ft.get("rows") or []]
+        for ft in self.m.flow_tables:
+            seen = set()
+            for r in ft.get("rows") or []:
+                for key, vals in (r.get("values") or {}).items():
+                    ent, _, dim = key.partition(".")
+                    for v in vals:
+                        if (key, v) in seen:
+                            continue
+                        seen.add((key, v))
+                        acts = r.get("actions") or []
+                        hits = [t for t in producers.get((ent, dim, v), [])
+                                if t["action"] in acts]
+                        if not hits:
+                            continue
+                        facets = {dim[:-2] if dim.endswith("状态") else dim,
+                                  names.get(ent, ""), v} - {""}
+
+                        def names_it(a):
+                            return max(lcs(a, n) for n in facets) >= 2
+                        if any(names_it(t["action"]) for t in hits):
+                            continue
+                        # 产物行候选排除创建行动作（创建动作天然点名实体，不构成对照）；
+                        # 同表行排前（产物行多在同一张表内）
+                        cands = []
+                        for idx, (br, rw) in enumerate(all_rows):
+                            if rw is r:
+                                continue
+                            for a in (rw.get("actions") or []):
+                                if (ent, a) in creators or not names_it(a):
+                                    continue
+                                cands.append((0 if br == ft.get("branch", "") else 1, idx,
+                                              f"{br or 'default'}表 r{rw['row']}「{a}」"))
+                        if not cands:
+                            continue
+                        others = [c[2] for c in sorted(cands)]
+                        notes = [str(((r.get("note") or {}).get("comment")) or "")]
+                        notes += [str(((t.get("note") or {}).get("comment")) or "")
+                                  for t in hits]
+                        if any(marker.search(n) for n in notes):
+                            continue
+                        self.report.warn("C36", self._hint(
+                            f"{key}={v} 首现行 r{r['row']} 动作 {acts}",
+                            "首现行的承载动作不点名该状态面，另有点名该状态面的行："
+                            + "、".join(others[:3]),
+                            "按 pr1_clarify.md A2 核对产物列与操作描述：确为行承载则在"
+                            "转换 note 注「A2：行承载（依据）」；系台账快照则重锚真产者"
+                            "并注「A2：快照，真产者 tXX」"))

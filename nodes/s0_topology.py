@@ -1259,6 +1259,28 @@ def _compute_entry_phase(
     primary_states = phase_table.get('state_to_phase', {}).get(primary_dim, {})
     entity_tos = [t for t in tos if t.get('entity') == entity and t.get('dimension') == dim]
 
+    # 入口路线限定（2026-12-22）：只有生命周期起点路线——from=None 创建、或自
+    # 创建态出发且该创建态不可回流——的门禁才定义"维度入口"相位。后段转换
+    # （如 已核查→待核查 回流边）上的门禁是阶段门禁，由 _apply_gated_preconditions
+    # 后缀钉住；若在此按整机入口取 max，E-XM.样品状态 会因回流边的 结果待提交
+    # 门禁整条 +3（待核查3/已核查4），样品出生/核查用例被拖到结果提交之后。
+    # 无创建转换的维度（叙述维初态无 from=None 行）维持原全量扫描。
+    _creation = [t for t in entity_tos if not (t.get('from') or '').strip()]
+    if _creation:
+        _birth = {(t.get('to') or '').strip() for t in _creation}
+        _back = set()
+        for t in entity_tos:
+            _f = (t.get('from') or '').strip()
+            _tt = (t.get('to') or '').strip()
+            if _f and _tt in _birth and _f not in _birth:
+                _back.add(_tt)
+        entry_tos = [t for t in entity_tos
+                     if not (t.get('from') or '').strip()
+                     or ((t.get('from') or '').strip() in _birth
+                         and (t.get('from') or '').strip() not in _back)]
+    else:
+        entry_tos = entity_tos
+
     # P2 emits preconditions as dicts {"text","type","ref"} where ref
     # {"entity","dimension","state"} names the referenced state STRUCTURALLY.
     # Prefer that data-layer signal over scanning the natural-language text:
@@ -1273,7 +1295,7 @@ def _compute_entry_phase(
     # usable ref (e.g. P1-inherited bare strings).
     ref_phase = None
     text_phase = None
-    for to in entity_tos:
+    for to in entry_tos:
         for prec in to.get('preconditions', []) or []:
             if isinstance(prec, dict) and prec.get('pattern') == 'phase_anchor':
                 continue  # 单转换相位锚定，非整机入口锚定（见上）
@@ -1299,7 +1321,7 @@ def _compute_entry_phase(
     # 与 preconditions[].ref 同语义：命中主实体主维度状态 → 计入入口门禁（max），
     # 每个引用的状态都是入口门禁（⑰ 语义不变）。phase_anchor 是前置级标记，
     # 谓词树无此标记，跳过规则不在此重复。
-    for to in entity_tos:
+    for to in entry_tos:
         for rent, rdim, rstate in iter_predicate_state_refs(to.get('constraint_predicate')):
             if rent == primary_entity and rdim == primary_dim and rstate in primary_states:
                 pv = primary_states[rstate]
@@ -3281,6 +3303,16 @@ def _compute_s0_deterministic(cm: dict, warnings: list[str]) -> dict:
             _stp = dict(phase_table.get('state_to_phase') or {})
             if _b in _primary_pms:
                 _stp[phase_table['primary_dimension']] = dict(_primary_pms[_b])
+            # 主实体次维度同样取该分支的 fa 视图（2026-12-22）：平行分支各有自己的
+            # 相位链（测量审核 通知状态：未发送0→待审核1→已审核2→待确认3→已确认4），
+            # 全局合并 fa 按首表秩赋值会把测量审核链的 待审核 抬到 3、审核抬到 4，
+            # 造成分支内 编制/审核/发送 顺序错位与跨维穿插（PROC-069 根因）。
+            for _dname in list(_stp.keys()):
+                if _dname == phase_table['primary_dimension']:
+                    continue
+                _pms_d = _get_branch_phase_mappings(state_info, primary, _dname)
+                if _b in _pms_d:
+                    _stp[_dname] = dict(_pms_d[_b])
             _pt_b['state_to_phase'] = _stp
             phase_table_by_branch[_b] = _pt_b
         if _branch_values_all:

@@ -85,7 +85,7 @@
       "suspected_files": [
         "nodes/s1_generation.py"
       ],
-      "note": "time obligations=8, missing time_control=0"
+      "note": "time obligations=5, missing time_control=0"
     },
     {
       "check_id": "V07",
@@ -133,14 +133,34 @@
       "result": "pass",
       "severity": "blocker",
       "fail_count": 0,
-      "evidence": [],
+      "evidence": [
+        {
+          "refused_obligations": [
+            "FIELD-VAL-E-ARC.备注",
+            "FIELD-VAL-E-CAR.载体类型",
+            "FIELD-VAL-E-CAR.载体级别",
+            "FIELD-VAL-E-EXP.文件列表",
+            "FIELD-VAL-E-IMP.备注",
+            "FIELD-VAL-E-IMP.源文件存储介质",
+            "FIELD-VAL-E-OUT.备注",
+            "FIELD-VAL-E-RCY.备注",
+            "FIELD-VAL-E-REG.备注",
+            "FIELD-VAL-E-RET.备注",
+            "FIELD-VAL-E-ROLE.角色编码",
+            "FIELD-VAL-E-TRF.备注",
+            "FIELD-VAL-E-USER.用户姓名",
+            "RO-BR-036"
+          ],
+          "note": "S1 拒绝建案（When 不可执行），见 output.refused_obligations"
+        }
+      ],
       "evidence_truncated": 0,
       "suspected_stage": "P2",
       "suspected_files": [
         "build_obligations.py",
         "nodes/s1_generation.py"
       ],
-      "note": "TO 109/109 | EO 87/87 | BR 49/49(embedded 8, xc_causal 10) | IT 4/4 | state_misses=0"
+      "note": "TO 109/109 | EO 87/87 | BR 48/49(embedded 11, xc_causal 10, refused 1) | IT 4/4 | state_misses=0"
     },
     {
       "check_id": "V11",
@@ -155,10 +175,38 @@
         "nodes/s0_topology.py"
       ],
       "note": "composition_pairs=0 | phase_map=11 dims | gate_mirror_fails=0"
+    },
+    {
+      "check_id": "V12",
+      "result": "pass",
+      "severity": "warning",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P1",
+      "suspected_files": [
+        "srs_data/ (builder op stage_hint 声明)",
+        "nodes/s1_generation.py (_apply_stage_hint)"
+      ],
+      "note": "stage_hint 锚一致性检查通过：stage_hint 锚定的 EO 独立案相位均不低于其声明绑定转换（排除出生边）的 to 态引擎表相位，anchor_state 入口态与绑定转换 from 态一致且已落实为 Given，无声明锚丢失"
+    },
+    {
+      "check_id": "V13",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P3",
+      "suspected_files": [
+        "nodes/s1_generation.py (Then 模板)",
+        "nodes/field_validation.py (LLM 字段校验)"
+      ],
+      "note": "Then 接地分流：state 207 / 模板 21 / 字段校验 87 / 文本 252；pending_observable 豁免 0，无语料 0"
     }
   ],
   "metrics": {
-    "case_total": 254,
+    "case_total": 244,
     "dedup_ratio": 1.0,
     "guard_violations": 0,
     "dangling_deps": 0,

@@ -90,6 +90,7 @@ def run_p3_pipeline(
         "warnings": [],
         "current_stage": "init",
         "errors": [],
+        "refused_obligations": [],
     }
     
     # Run the pipeline with streaming progress
@@ -232,6 +233,8 @@ def run_p3_pipeline(
         "entity_instance_counts": result.get("entity_instance_counts", {}),
         "warnings": warnings,
         "errors": errors,
+        # S1 拒绝建案的规则（When 不可执行）：显式非覆盖留痕，V10 不计缺口
+        "refused_obligations": result.get("refused_obligations", []),
         "statistics": {
             "total_procedures": len(procedures),
             "type_counts": type_counts,
@@ -437,6 +440,165 @@ def _fix_doubled_terms(procedures: list[dict]) -> None:
             proc["title"] = nt
 
 
+_GIVEN_SENTINEL_STATES = {"", "存在", "(初始)", "(None)"}
+
+
+def _fallback_expectation(proc: dict) -> str:
+    """兜底标题的结果短语：首个非空 then 期望，剥技术编号（[XC-006] / T-002）；
+    状态转换类 then 补维度名（「状态转换为已撤销」→「报名记录状态变更为已撤销」，
+    裸「状态」在多实体用例里指向不明）。"""
+    when_target = str((proc.get("when") or {}).get("target") or "")
+    dim = when_target.split(".")[-1] if "." in when_target else ""
+    for t in proc.get("thens") or []:
+        exp = str(t.get("expectation") or "").strip()
+        if not exp:
+            continue
+        exp = re.sub(r"^\[[A-Za-z]+-[\w-]+\]\s*", "", exp)
+        exp = re.sub(r"(?<![A-Za-z])T-\d+\s*", "", exp)
+        if t.get("kind") == "state" and dim:
+            m = re.match(r"^状态(?:转换为|变更为|变为)(.+)$", exp)
+            if m:
+                return f"{dim}变更为{m.group(1)}"
+            m = re.match(r"^状态流转[：:]?(.+)$", exp)
+            if m:
+                return f"{dim}流转：{m.group(1)}"
+        return exp
+    return "操作结果符合预期"
+
+
+def _build_fallback_title(proc: dict) -> str:
+    """确定性兜底标题（条件+动作+结果 模板）。
+
+    cascade 预生成、LLM 后空标题补齐与标题守卫回落共用。condition 覆盖状态
+    前置（状态/restatement 用其描述——「报名记录处于报名成功状态」带实体限定，
+    裸状态名「报名成功」跨实体歧义；UI 哨兵「可编辑」的描述即页面状态）、首个
+    事件前置与首个约束前置（「实验室审核结果=通过」），分支条件取其描述；
+    动作为「执行者+动作」；结果见 _fallback_expectation。
+    """
+    when = proc.get("when") or {}
+    # 「执行X」的 执行 是操作类动作的渲染前缀，标题按业务动词书写；「尝试X」
+    # 是负面用例语义（验证被拒绝），保留
+    action = re.sub(r"^执行", "", (when.get("action") or "").strip())
+    actor = (when.get("actor") or "").strip()
+    if actor and actor not in action:
+        action = f"{actor}{action}"
+    state_parts, event_parts, constraint_parts, branch_parts = [], [], [], []
+    for g in proc.get("givens") or []:
+        if not isinstance(g, dict):
+            continue
+        gt = g.get("given_type", "")
+        state = (g.get("state") or "").strip()
+        desc = (g.get("description") or "").strip()
+        if gt == "branch":
+            if "分支条件" in desc:
+                branch_parts.append(desc.replace("分支条件: ", ""))
+        elif gt == "event":
+            if desc:
+                event_parts.append(desc)
+        elif gt == "constraint":
+            if desc:
+                constraint_parts.append(desc)
+        elif gt in ("state", "restatement") and state not in _GIVEN_SENTINEL_STATES:
+            # 存在哨兵 / (初始) 哨兵无信息，不作条件
+            state_parts.append(desc or state)
+    parts = (state_parts[:3] + event_parts[:1] + constraint_parts[:1]
+             + branch_parts[:1])
+    condition = "且".join(parts) if parts else "初始状态"
+    return f"{condition}时，{action}，验证{_fallback_expectation(proc)}"
+
+
+_TITLE_GENERIC_HEADS = {"执行", "尝试", "验证", "状态", "事件", "操作", "进行", "系统"}
+
+
+def _title_names_action(title: str, action: str, event: str = "") -> bool:
+    """标题是否点名了 When 动作：动作名（去「执行/尝试」前缀）本身或其首个
+    双字片段（动宾头：接收/归还/参加/编制…）出现在标题中。泛化双字
+    （执行/验证/状态…）不作为点名证据。When 事件名同样算点名（规则类
+    「打开X并查看显示内容」动作由事件「查看X显示内容」合成，LLM 按事件措辞）。"""
+    a = re.sub(r"^(执行|尝试)", "", (action or "").strip())
+    if not a or a in title:
+        return True
+    e = re.sub(r"事件$", "", (event or "").strip())
+    if e and e in title:
+        return True
+    for name in (a, e):
+        head = name[:2]
+        if head and head not in _TITLE_GENERIC_HEADS and head in title:
+            return True
+    return False
+
+
+def _title_covers_givens(title: str, proc: dict) -> bool:
+    """标题条件是否覆盖必要的状态前置：状态名或其描述至少其一出现在标题中
+    （UI 哨兵「可编辑」只有描述可辨）。必要 = 被测转换的入口态（target 等于
+    When.target 的 state/restatement Given——省略它测试者会从错误的前置状态
+    执行动作）；门禁用例（gated TO 非空）的全部状态 Given 都是门禁本体，一并要求。"""
+    when_target = str((proc.get("when") or {}).get("target") or "")
+    gated = bool(proc.get("gated_transition_ids"))
+    for g in proc.get("givens") or []:
+        if not isinstance(g, dict) or g.get("given_type") not in ("state", "restatement"):
+            continue
+        state = (g.get("state") or "").strip()
+        if state in _GIVEN_SENTINEL_STATES:
+            continue
+        if not gated and str(g.get("target") or "") != when_target:
+            continue
+        desc = (g.get("description") or "").strip()
+        if state in title or (desc and desc in title):
+            continue
+        return False
+    return True
+
+
+def _title_gate_consistent(title: str, proc: dict) -> bool:
+    """门禁用例（gated TO 非空且 Then 全为「门禁校验：… 为 X 执行前置」）的
+    标题结果须表述为门禁/前置校验，不得写成状态转换结果（PROC-065 曾写
+    「验证样品状态转换为已核查」，而用例只校验 已核查 是归还样品的前置）。"""
+    thens = proc.get("thens") or []
+    if not proc.get("gated_transition_ids") or not thens:
+        return True
+    if not all("门禁校验" in str(t.get("expectation") or "") for t in thens):
+        return True
+    return any(k in title for k in ("门禁", "前置"))
+
+
+def _guard_titles(procedures: list[dict]) -> dict:
+    """LLM 标题守卫（确定性、幂等）——标题是用例的契约，三类结构性矛盾
+    回落确定性模板：
+    ① 动作点名（2026-12-22）：标题必须点名本用例的 When 动作。LLM 分批生成
+       偶发把邻案动作写进标题（PROC-073 When=接收能力验证计划并确认，标题
+       却是「样品制备人员核查」）；
+    ② 前置覆盖：标题条件须点名被测转换的入口态（门禁用例须点名全部门禁态；
+       「参加者撤销报名时」丢失了 报名待审核 前置）；
+    ③ 门禁一致：门禁用例的结果不得写成状态转换。"""
+    stat = {"action": 0, "givens": 0, "gate": 0}
+    for proc in procedures:
+        t = (proc.get("title") or "").strip()
+        if not t:
+            continue
+        if not _title_names_action(t, (proc.get("when") or {}).get("action") or "",
+                                   (proc.get("when") or {}).get("event") or ""):
+            proc["title"], stat["action"] = _build_fallback_title(proc), stat["action"] + 1
+        elif not _title_covers_givens(t, proc):
+            proc["title"], stat["givens"] = _build_fallback_title(proc), stat["givens"] + 1
+        elif not _title_gate_consistent(t, proc):
+            proc["title"], stat["gate"] = _build_fallback_title(proc), stat["gate"] + 1
+    return stat
+
+
+_TITLE_EVENT = re.compile(r"事件(?=时[，,])")
+
+
+def _strip_title_event_suffix(procedures: list[dict]) -> None:
+    """标题里的「X事件时，」→「X时，」：event 字段带"事件"后缀（"执行注销事件"），
+    When 行已按 action 冗余剥除，标题 LLM 回声的同一后缀同样剥掉。确定性、幂等。"""
+    for proc in procedures:
+        t = proc.get("title") or ""
+        nt = _TITLE_EVENT.sub("", t)
+        if nt != t:
+            proc["title"] = nt
+
+
 def _append_branch_qualifier(procedures: list[dict]) -> None:
     """分支限定词标题织入（2026-12-15 用户裁决）。
 
@@ -500,34 +662,6 @@ def _generate_titles(procedures: list[dict],
     # 归档联动"). For these, use the action itself as the title subject.
     _CASCADE_ACTION_MARKERS = ('联动', '自动转换', '系统触发', '级联')
 
-    def _build_fallback_title(proc: dict) -> str:
-        """确定性兜底标题（条件+动作+结果 模板）。
-
-        cascade 预生成与 LLM 后空标题补齐共用。condition 取前 2 个 givens
-        （优先分支条件描述，其次状态）；expectation 取首个非空 then 期望。
-        """
-        action = proc.get('when', {}).get('action', '') or ''
-        givens = proc.get('givens', [])
-        condition_parts = []
-        for g in givens[:3]:  # cap at 3 to keep title short
-            state = g.get('state', '')
-            desc = g.get('description', '')
-            # Prefer branch condition desc; else use state
-            if '分支条件' in desc:
-                condition_parts.append(desc.replace('分支条件: ', ''))
-            elif state and state not in ('(初始)', '(None)'):
-                condition_parts.append(state)
-        condition = '且'.join(condition_parts[:2]) if condition_parts else '初始状态'
-        # Then expectation (first non-empty)
-        then_exp = ''
-        for t in proc.get('thens', []):
-            exp = t.get('expectation', '')
-            if exp:
-                then_exp = exp
-                break
-        # Title: "{condition}时，{action}，验证{expectation}"
-        return f"{condition}时，{action}，验证{then_exp}"
-
     for proc in procedures:
         action = proc.get('when', {}).get('action', '') or ''
         if any(m in action for m in _CASCADE_ACTION_MARKERS):
@@ -541,6 +675,7 @@ def _generate_titles(procedures: list[dict],
     if not generator.available:
         print("      [SKIP] Title generation: LLM_API_KEY not set")
         _fix_doubled_terms(procedures)
+        _strip_title_event_suffix(procedures)
         _append_branch_qualifier(procedures)
         return procedures
 
@@ -606,6 +741,14 @@ def _generate_titles(procedures: list[dict],
     without_title = len(procedures) - with_title
     print(f"      [TITLE] Done: {with_title} generated, {without_title} fallback to post_state")
 
+    # 2026-12-22：标题守卫——LLM 标题未点名本用例 When 动作（邻案动作串入）、
+    # 丢失状态/事件前置、门禁用例写成状态结果时回落确定性模板；先于 Fix-2，
+    # 分支纠正对回落标题同样生效。
+    _g = _guard_titles(procedures)
+    if any(_g.values()):
+        print(f"      [TITLE] guard: action={_g['action']} givens={_g['givens']} "
+              f"gate={_g['gate']} titles fell back to template")
+
     # Fix-2: LLM 标题落地后，再确定性覆盖分支取值，保证正确性不依赖 LLM
     _correct_branch_titles(procedures)
 
@@ -621,6 +764,7 @@ def _generate_titles(procedures: list[dict],
     # 2026-12-15：词首叠字修正（缓存固化错字）+ 分支限定词织入（跨分支
     # 同名用例可辨识性）。两函数均确定性、幂等，末位执行不回退 Fix-2。
     _fix_doubled_terms(procedures)
+    _strip_title_event_suffix(procedures)
     _append_branch_qualifier(procedures)
 
     return procedures
@@ -708,9 +852,15 @@ def _dedup_thens(thens: list[dict]) -> list[dict]:
         # 一次时（嵌入负向模板），前缀差异导致此前躲过精确去重
         # （PROC-114 md 渲染两条同文 Then）。
         norm = "".join(re.sub(r"^\[BR-[^\]]*\]\s*(?:正面|负面)?[:：]?\s*", "", exp).split())
-        if norm in seen:
+        # C 修复（2026-12-16，替换式门禁用例对）：去重键并入 br_refs——
+        # 同文断言但覆盖来源不同（如 PROC-252 的 BR-002/BR-003 负面原子
+        # 同为"非锁定状态时规则不触发"）是两条独立覆盖证据，须保留交给
+        # _render_then_lines 方案A折叠合并 id（→（BR-002～BR-003））；
+        # 同文同源（prompt/behavior 双发，PROC-114）才真正去重。
+        key = (norm, tuple(sorted(t.get("br_refs") or [])))
+        if key in seen:
             continue
-        seen.add(norm)
+        seen.add(key)
         out.append(t)
     return out
 
@@ -763,7 +913,8 @@ def _dedupe_when_action(event: str, action: str) -> tuple[str, str]:
 
 
 def _dedupe_then_target(target: str, expectation: str,
-                        proc_entity: str | None = None) -> tuple[str, str]:
+                        proc_entity: str | None = None,
+                        primary_target: str | None = None) -> tuple[str, str]:
     """Then 行 target 与 expectation 的文本重复净化，返回 (target_shown, exp_shown)。
 
     数据驱动：不硬编码任何实体/属性/状态名，只用文本关系。规则顺序判定：
@@ -778,26 +929,202 @@ def _dedupe_then_target(target: str, expectation: str,
        「状态」（"状态转换为X"/"状态初始化为X"/…）：属性限定与期望文本语义
        重复，且 target 实体与 proc 一致（跨实体 Then 保留，避免丢主语）→
        target 整体省略。纯文本关系 + 通用语言 token「状态」，无领域词表。
-       数据量：同实体状态属性 958 中 831 命中；跨实体 20 条与期望不含
-       「状态」的 127 条保留 target；
-    4. 跨实体且期望以「状态转换X」开头 → 动词前导「状态」与属性名重复，
+       2026-12-18 主维度限定：仅 When 所在维度（primary_target）可省略主语；
+       多维出生用例的兄弟维度行（报名 → 样品状态/费用状态/发票状态 各自
+       "状态转换为X"）保留维度名作主语，否则读者不知哪个维度转到 X。
+    4. 非主维度且期望以「状态转换X」开头 → 动词前导「状态」与属性名重复，
        裁为「转换为X」（规则 3 未命中时的兜底）。
+    5. 状态属性 target 而期望与状态无关（效果型转换 "当前评价结果保存为历史
+       结果"，from=to 自环）→ 主语退回实体名（"评价 当前评价结果…"），
+       不把维度名当主语（"评价状态 当前评价结果…" 误导读态）。
     未命中则原样返回 (target, expectation)。
     """
     if "." in target:
         last = target.rsplit(".", 1)[1].strip()
         if last and expectation.startswith(last) and len(expectation) > len(last):
             return target, expectation[len(last):].lstrip()
+        ent_part = target.rsplit(".", 1)[0]
+        same_entity = proc_entity is None or ent_part == proc_entity
+        is_primary = primary_target is None or target == primary_target
         if last.endswith("状态") and "状态" in expectation:
-            ent_part = target.rsplit(".", 1)[0]
-            if proc_entity is None or ent_part == proc_entity:
+            if same_entity and is_primary:
                 return "", expectation
         if last.endswith("状态") and expectation.startswith("状态转换"):
             return target, expectation[len("状态"):].lstrip()
+        if (last.endswith("状态") and same_entity and "状态" not in expectation
+                and last not in expectation):
+            return ent_part, expectation
     key = target.rsplit(".", 1)[-1].strip()
     if key and key in expectation:
         return "", expectation
     return target, expectation
+
+
+# Then 期望内嵌规则标记头："[BR-001]" / "[XC-008]"（可带 正面/负面 标签与冒号）
+_RULE_LINE_RE = re.compile(r"^\[([A-Za-z]+-[^\]]+)\]\s*(正面|负面)?[:：]?\s*(.*)$")
+# transition_flow 期望："状态流转：from→to"（from 理论可空，实测恒非空）
+_FLOW_EXP_RE = re.compile(r"^状态流转：(.*)→(.+)$")
+
+
+def _short_target(tgt: str) -> str:
+    """退化链名缩短（纯渲染，JSON 不动）：维度名已以实体名开头
+    （"标准库.标准库状态"）时实体前缀冗余，只渲染维度名 "标准库状态"。
+
+    仅此前缀退化形态缩短——"文件导出任务.任务状态" 这类非退化链必须保留
+    实体前缀：PT017 九个任务实体共用维度名 "任务状态"，删前缀即跨实体歧义
+    （2026-12-16 语料核：退化维度名与共享维度名零交集）。跨实体链同样受益：
+    dim 名本身自含全名（"报名记录.报名记录状态"→"报名记录状态"），主语归属
+    不丢。
+    """
+    if "." in tgt:
+        ent, dim = tgt.rsplit(".", 1)
+        if ent and dim.startswith(ent):
+            return dim
+    return tgt
+
+
+def _fold_ids(ids: list[str]) -> str:
+    """溯源 id 连号折叠：同前缀且编号连续的折叠为 "XC-008～XC-011"
+    （保零填充原样），其余 、连接；跨前缀（BR/XC 混排）各折各的。"""
+    groups: dict[str, list[tuple[int, str]]] = {}
+    for r in ids:
+        m = re.match(r"^([A-Za-z]+-)(\d+)$", r)
+        if m:
+            groups.setdefault(m.group(1), []).append((int(m.group(2)), r))
+        else:
+            groups.setdefault("", []).append((0, r))
+    parts: list[str] = []
+    for _pre, lst in groups.items():
+        lst.sort()
+        i = 0
+        while i < len(lst):
+            j = i
+            while j + 1 < len(lst) and lst[j + 1][0] == lst[j][0] + 1:
+                j += 1
+            parts.append(lst[i][1] if i == j else f"{lst[i][1]}～{lst[j][1]}")
+            i = j + 1
+    return "、".join(parts)
+
+
+def _render_then_lines(items: list[dict], proc: dict, hide_markers: bool) -> list[str]:
+    """Then 通顺化渲染（纯渲染层，JSON 数据不动）。
+
+    2026-12-15 机械版一句话化；2026-12-16 规则行方案A（用户裁决）：
+    1. flow 期望 "状态流转：A→B" 展开为带主语完整句 "{target} 由 A 流转为 B"；
+    2. 纯复述 behavior 行跳过：单分句、句尾 变为/变更为/转换为{flow终值}、
+       前缀精确=维度名（宽松子串判据曾误删带触发信息的行——"能力验证预通知
+       发送后报名记录状态变为结果待提交"，2026-12-16 审计收紧；拿不准就保留）；
+    3. 同 target 连续行只首行带主语；退化链名缩短（_short_target）；
+    4. 规则行方案A：取消 正面/负面 极性标签（负面模板全语料自述"…时规则不
+       触发"、正面句本身即生效断言——可从正文重推的元数据不内联）；id 改
+       后置全角括注（与覆盖需求行引注语法一致，替代 [BR-NNN] 方括号头第二套
+       语法）；正文相同的连续规则行合并为一行、id 连号折叠——一个事实一行
+       正文 + N 个溯源（PROC-053 四条同文 XC-008~011 → 一行）。
+    """
+    flow_to: dict[str, str] = {}
+    for t in items:
+        m = _FLOW_EXP_RE.match((t.get("expectation", "") or "").strip())
+        if m:
+            flow_to.setdefault(t.get("target", "") or "", m.group(2).strip())
+    # 第一遍：显示记录。普通/flow 行即时定稿；规则行记 (target, body, ids) 待合并。
+    recs: list[dict] = []
+    for t in items:
+        target = t.get("target", "") or ""
+        exp = (t.get("expectation", "") or "").strip()
+        if not exp:
+            continue
+        m_flow = _FLOW_EXP_RE.match(exp)
+        m_rule = _RULE_LINE_RE.match(exp)
+        if m_flow:
+            frm, to = m_flow.group(1).strip(), m_flow.group(2).strip()
+            exp_disp = f"由 {frm} 流转为 {to}" if frm else f"流转为 {to}"
+            target_shown, exp_disp = _dedupe_then_target(
+                target, exp_disp, proc.get("entity"),
+                primary_target=(proc.get("when") or {}).get("target"))
+            recs.append({"rule": False, "target": target_shown,
+                         "text": exp_disp, "ids": [], "refs": t})
+        elif m_rule:
+            rid, body = m_rule.group(1), m_rule.group(3).strip()
+            mb = re.match(r"^目标：(.+?)；前置：(.+)$", body, re.S)
+            if mb:
+                body = f"{mb.group(2).strip()}时，{mb.group(1).strip()}"
+            # 规则行主语：复刻 _dedupe_then_target 的丢弃判据但跳过规则1/4
+            # （文本裁剪式会伤 SRS 原文；实测 0 条规则行带主语渲染）。
+            tgt_disp = target
+            if "." in target:
+                last = target.rsplit(".", 1)[1]
+                ent_part = target.rsplit(".", 1)[0]
+                if (last.endswith("状态") and "状态" in body
+                        and (proc.get("entity") is None
+                             or ent_part == proc.get("entity"))):
+                    tgt_disp = ""
+            key = target.rsplit(".", 1)[-1]
+            if key and key in body:
+                tgt_disp = ""
+            ids = sorted(set((t.get("br_refs") or [])) | {rid})
+            recs.append({"rule": True, "target": tgt_disp, "text": body,
+                         "ids": ids, "refs": t})
+        else:
+            to = flow_to.get(target)
+            if to:
+                m_re = re.fullmatch(
+                    rf"([^，。；]{{1,24}})(?:变为|变更为|转换为){re.escape(to)}",
+                    exp)
+                if m_re:
+                    dim_name = target.rsplit(".", 1)[-1] if "." in target else target
+                    if m_re.group(1) in (dim_name, target, target + "状态"):
+                        continue
+            target_shown, exp_disp = _dedupe_then_target(
+                target, exp, proc.get("entity"),
+                primary_target=(proc.get("when") or {}).get("target"))
+            recs.append({"rule": False, "target": target_shown,
+                         "text": exp_disp, "ids": [], "refs": t})
+    # 第二遍：target 净化 + 连续同文规则行合并成行
+    out: list[str] = []
+    prev_target = ""
+    i = 0
+    while i < len(recs):
+        r = recs[i]
+        if r["rule"]:
+            j = i
+            while (j + 1 < len(recs) and recs[j + 1]["rule"]
+                   and recs[j + 1]["text"] == r["text"]
+                   and recs[j + 1]["target"] == r["target"]):
+                j += 1
+            grp = recs[i:j + 1]
+            target = r["target"]
+            text = r["text"]
+            xrefs: list[str] = []
+            for g in grp:
+                xrefs.extend(g["refs"].get("cross_refs") or [])
+        else:
+            target = r["target"]
+            text = r["text"]
+            xrefs = list(r["refs"].get("cross_refs") or [])
+        if target and "." not in target and target == proc.get("entity"):
+            target = ""
+        if target:
+            target = _short_target(target)
+        if target and target == prev_target:
+            target = ""
+        elif target:
+            prev_target = target
+        body_part = f"{target} {text}" if target else text
+        if r["rule"]:
+            ids: list[str] = []
+            for g in grp:
+                ids.extend(g["ids"])
+            suffix = f"（{_fold_ids(ids)}）"
+            if xrefs:
+                suffix += f" [cross: {','.join(xrefs)}]"
+        else:
+            t_refs = r["refs"]
+            br_str = f" [BR: {','.join(t_refs.get('br_refs', []))}]" if t_refs.get("br_refs") else ""
+            xref_str = f" [cross: {','.join(xrefs)}]" if xrefs else ""
+            suffix = f"{br_str}{xref_str}"
+        out.append(f"{body_part}{suffix}" if not hide_markers else body_part)
+        i = j + 1 if r["rule"] else i + 1
+    return out
 
 
 def _branch_condition_norm(s: str) -> str:
@@ -877,12 +1204,11 @@ def _generate_markdown(
         # topology 0 实体的哨兵）已被净化，LLM 标题里同源的退化条件短语
         # （"操作入口可用时，" / "角色存在时，"）一并剥除——判据与 Given 净化
         # 完全相同，不另立实体清单。
-        mgmt_fallback_givens = [
-            g for g in (proc.get("givens") or [])
-            if g.get("state", "") == "存在"
-            and re.sub(r"^\[实例 \d+\]\s*", "", g.get("description", "") or "") == "操作入口可用"
-        ]
-        is_mgmt_fallback = bool(mgmt_fallback_givens) and len(mgmt_fallback_givens) == len(proc.get("givens") or [])
+        # 2026-12-18：存在哨兵（"操作入口可用"）与无锚实体的 "{实体}已存在" 复述
+        # （state="存在"）都不是被测条件；只要用例带这类 Given，标题里同源的
+        # 条件短语（"X存在时，" / "X存在且"）一并剥除，不再要求"全部 Given 都是哨兵"
+        is_mgmt_fallback = any(
+            g.get("state", "") == "存在" for g in (proc.get("givens") or []))
         # 规则类兜底 Given：有效规则上下文（given_type="rule"，desc 携带被测 BR
         # 原文，负向模板）保留；"{...}相关数据已准备" 空泛噪音（S1 标记
         # given_type="rule_noise"）视为冗余跳过。与 管理类哨兵 同构——LLM 标题里
@@ -895,7 +1221,9 @@ def _generate_markdown(
         is_rule_fallback = bool(rule_fallback_givens) and len(rule_fallback_givens) == len(proc.get("givens") or [])
         title = proc.get("title") or post_state
         if is_mgmt_fallback:
-            title = re.sub(r"^(?:操作入口可用|[^，]+存在)时，", "", title)
+            # 「{页面}操作入口可用(状态)下/时」「{实体}存在(状态)下/时」整段剥除
+            title = re.sub(r"^(?:[^，]{0,16}?操作入口可用(?:状态)?下?|[^，]{1,16}?已?存在(?:状态)?下?)时?，", "", title)
+            title = re.sub(r"^(?:操作入口可用|[^，]{1,16}?已?存在)且", "", title)
         if is_rule_fallback:
             title = re.sub(r"^[^，]*规则适用前提满足时，", "", title)
         lines.append(f"### {temp_id}：{title}")
@@ -1041,13 +1369,15 @@ def _generate_markdown(
                             desc_str = f" ({desc})" if desc else ""
                             g_lines.append(f"- {ent}尚未创建（初始状态）{desc_str}")
                             continue
+                        # 2026-12-16 用户裁决：括注的自然语言复述（"(项目处于报名中
+                        # 状态)"）比裸结构式更可读，保留不剥。
                         desc_str = f" ({desc})" if desc else ""
                         # 属性已含「状态」（"载体.载体状态"）时，运算符「状态 =」的
                         # 「状态」与属性名重复 → 只留「=」。裸实体 target
                         # （"文件导出任务"）不含「状态」，运算符保留。纯后缀判定，
                         # 无领域词表。
                         op = "=" if "." in tgt and tgt.rsplit(".", 1)[1].endswith("状态") else "状态 ="
-                        g_lines.append(f"- {tgt} {op} {g.get('state', '')}{desc_str}")
+                        g_lines.append(f"- {_short_target(tgt)} {op} {g.get('state', '')}{desc_str}")
                 if g_lines:
                     lines.append("**Given**")
                     # 与 When 一致的序号列表：g_lines 各条自带 "- " 无序前缀，
@@ -1060,8 +1390,11 @@ def _generate_markdown(
                 event_shown, action_core = _dedupe_when_action(
                     w.get("event", ""), w.get("action", "")
                 )
-                # 执行者前置作主语（"超级管理员启用标准库"），替代英文 " by "
-                # 后缀；event 已含执行者名时不重复前置。纯渲染，JSON actor 不动。
+                # 执行者前置作主语，冒号分隔（"项目管理员：能力验证预通知"）——
+                # 名词性动作（能力验证预通知/发票开具）无动宾结构，直拼成
+                # "项目管理员能力验证预通知"不可断句（2026-12-15 F3）；冒号
+                # 零启发式、动词性动作同样成立。event 已含执行者名时不重复
+                # 前置。纯渲染，JSON actor 不动。
                 actor = w.get("actor") or ""
                 actor_pre = "" if not actor or actor in event_shown else actor
                 action_str = f" [{action_core}]" if action_core else ""
@@ -1080,14 +1413,25 @@ def _generate_markdown(
                 # 须在 tautological_rule 判定之后——其正则锚定原文尾缀。纯渲染。
                 if event_shown.endswith("操作事件"):
                     event_shown = event_shown[:-2]
+                # 其余模板尾缀「事件」（"尝试查询登录日志事件"）：action 与去尾缀
+                # 后的 event 同文时同样剥掉（名词框架 + 操作式 action 的双写）
+                _act = (w.get("action") or "").strip()
+                if (event_shown.endswith("事件") and _act
+                        and (_act in event_shown[:-2] or event_shown[:-2] in _act)):
+                    event_shown = event_shown[:-2]
+                # P1 复合操作名以半角逗号连接（"样品发放,作业指导书发送"），
+                # 展示用顿号
+                event_shown = event_shown.replace(",", "、")
                 # 操作提示先于 event，按执行顺序编成一张有序清单（序号代替
                 # "操作步骤N：" 标签）；无提示时 event 为第 1 步。
                 # When 行的 target（操作对象）不再前置——实体必在 Given/Then
                 # 上下文点名（保留 target 全量核验 0 缺失），前置反而造成
                 # "用户 修改角色" 被误读为执行者的歧义。
-                when_steps = [h for h in op_hints]
+                when_steps = list(op_hints)
                 if not tautological_rule:
-                    when_steps.append(f"{actor_pre}{event_shown}{action_str}")
+                    when_steps.append(
+                        f"{actor_pre}：{event_shown}{action_str}" if actor_pre
+                        else f"{event_shown}{action_str}")
                 if when_steps:
                     _sep_blank(lines)
                     lines.append("**When**")
@@ -1102,34 +1446,10 @@ def _generate_markdown(
                     for fd_desc in fd_descs:
                         lines.append(f"   表单字段：{fd_desc}")
 
-            # Then clauses (rendering-layer dedup — JSON data untouched)
+            # Then clauses (rendering-layer dedup + fluent lines — JSON untouched)
             if thens:
-                # 与 When 一致的序号列表（编号取代无序列表符）。
-                then_lines: list[str] = []
-                for t in _dedup_thens(thens):
-                    # hide_markers=True 时省略 BR id（[BR: ...]）与 cross 实体标注，
-                    # 并剥除期望文本行首的 [BR-NNN] 前缀（保留 正面:/负面: 语义标签）。
-                    if hide_markers:
-                        br_str, xref_str = "", ""
-                    else:
-                        br_str = f" [BR: {','.join(t.get('br_refs', []))}]" if t.get("br_refs") else ""
-                        xref_str = f" [cross: {','.join(t.get('cross_refs', []))}]" if t.get("cross_refs") else ""
-                    target_shown, exp_shown = _dedupe_then_target(
-                        t.get("target", ""), t.get("expectation", ""),
-                        proc.get("entity"),
-                    )
-                    # 裸实体 target（无属性限定）且等于 proc 自身 entity：实体已在
-                    # 业务定位/Given/标题确立，Then 再作主语冗余，省略不丢信息。
-                    # 数据驱动 target==proc.entity 文本关系（JSON 全量 412 处无
-                    # 例外），属性限定 target（实体.属性）不受影响。
-                    if target_shown and "." not in target_shown and target_shown == proc.get("entity"):
-                        target_shown = ""
-                    if hide_markers:
-                        exp_shown = re.sub(r"^\[BR-\d+\]", "", exp_shown)
-                    target_str = f"{target_shown} " if target_shown else ""
-                    # hide_markers=True 时连同 (behavior)/(state) 等 kind 标签一起省略
-                    kind_str = "" if hide_markers else f" ({t.get('kind', 'state')})"
-                    then_lines.append(f"{target_str}{exp_shown}{kind_str}{br_str}{xref_str}")
+                then_lines: list[str] = _render_then_lines(
+                    _dedup_thens(thens), proc, hide_markers)
                 if then_lines:
                     _sep_blank(lines)
                     lines.append("**Then**")

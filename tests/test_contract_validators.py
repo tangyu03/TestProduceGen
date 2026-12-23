@@ -116,18 +116,6 @@ def test_j8_requires_record_gate_on_aggregate_row():
     assert found and found[0].severity == "warning"
 
 
-def test_j10_requires_multi_face_initial_declaration():
-    m = model(dims=[{"dimension_name": "状态A", "states": ["A0", "A1"],
-                     "initial": "A0", "terminal": []},
-                    {"dimension_name": "状态B", "states": ["B0", "B1"],
-                     "initial": "B0", "terminal": []}])
-    add_trans(m, "t01", None, "A0", action="创建")
-    add_trans(m, "t02", None, "B0", action="创建", dimension="状态B")
-    found = [i for i in issues(m, "j10_multi_face_birth")
-             if i.check == "J10" and "状态B初始为B0" in i.message]
-    assert found and found[0].severity == "warning"
-
-
 def test_j11_detects_duplicate_causal_pair():
     m = model()
     for _ in range(2):
@@ -220,9 +208,10 @@ def test_j15_requires_self_report_marks():
                      note={"comment": "容器"})
     m.add_entity("E-B", "实体B", "记录", state_dimensions=_dims("记录状态"))
     add_trans(m, "t01", None, "初始", note={"comment": "源自 e01"})   # 缺级次
-    m.add_br("b01", "validation", "必须由管理员审核", ["E-A"], "1.1",
+    m.add_br("b01", "validation", "gate", "必须由管理员审核", ["E-A"], "1.1",
              restrictive=True, note={"comment": "无原词"})
-    m.add_br("b02", "validation", "名称不得超过20字", ["E-A"], "1.1")   # 缺 restrictive
+    # kind=show 保持 restrictive=False（非拦截性 kind），以触发 J15 反向抓「强制措辞但 restrictive 缺省」
+    m.add_br("b02", "validation", "show", "名称不得超过20字", ["E-A"], "1.1")   # 缺 restrictive
     m.add_branch_dimension("类型", "E-A", ["甲", "乙"], "路径", "隐式列维度",
                            [{"value": "甲"}])
     found = [i for i in issues(m, "j15_self_report")]
@@ -364,3 +353,50 @@ def test_j23_flags_declared_exempt_but_state_mention():
     m4.entities[0]["operations"].append(
         mk_op("上传付款单", ["凭证保存，状态变为已结束"], "备注"))
     assert not [i for i in issues(m4, "j23_stage_hint_gap") if i.check == "J23"]
+
+
+def test_j24_stage_hint_contract():
+    """J24：stage_hint 声明契约——hint 写错即静默 no-op（案塌落创建锚的
+    排序事故类别），形态/取值/可解析性违规必须 error。"""
+    dims = [{"dimension_name": "项目状态", "states": ["待开始", "已结束"],
+             "initial": "待开始", "terminal": ["已结束"]}]
+
+    def mk(hint):
+        m = model(dims=dims)
+        m.entities[0]["operations"].append(
+            {"name": "上传付款单", "category": "crud",
+             "expected_results": ["凭证保存"], "source_ref": "1.1",
+             "note": {"role": "执行人"}, "stage_hint": hint})
+        return [i for i in issues(m, "j24_stage_hint_contract") if i.check == "J24"]
+
+    # 合法：双键并存（S1 取 max 语义）+ 跨实体 anchor_state
+    m = model(dims=dims)
+    m.add_entity("E-B", "实体B", "记录", state_dimensions=[{
+        "dimension_name": "记录状态", "states": ["待处理", "已归档"],
+        "initial": "待处理", "terminal": ["已归档"]}])
+    m.entities[0]["operations"].append({
+        "name": "上传付款单", "category": "crud", "expected_results": ["凭证保存"],
+        "source_ref": "1.1", "note": {"role": "执行人"},
+        "stage_hint": {"anchor_state": {"entity": "E-B", "dimension": "记录状态",
+                                        "state": "已归档"},
+                       "min_phase": 6}})
+    assert not [i for i in issues(m, "j24_stage_hint_contract") if i.check == "J24"]
+    # entity 缺省归属宿主实体 + state 命中 → 放行
+    assert not mk({"anchor_state": {"dimension": "项目状态", "state": "已结束"}})
+
+    assert any("未知键" in i.message for i in mk({"min_phaze": 3}))
+    assert any("min_phase" in i.message for i in mk({"min_phase": -1}))
+    assert any("min_phase" in i.message for i in mk({"min_phase": True}))
+    assert any("min_phase" in i.message for i in mk({"min_phase": "3"}))
+    assert any("缺 state" in i.message
+               for i in mk({"anchor_state": {"entity": "E-A"}}))
+    assert any("未建模" in i.message
+               for i in mk({"anchor_state": {"entity": "E-Z", "state": "已结束"}}))
+    assert any("不在实体" in i.message
+               for i in mk({"anchor_state": {"state": "不存在"}}))
+    assert any("不属于实体" in i.message
+               for i in mk({"anchor_state": {"dimension": "其他维度",
+                                             "state": "已结束"}}))
+    assert any("不在 E-A.项目状态" in i.message
+               for i in mk({"anchor_state": {"dimension": "项目状态",
+                                             "state": "凭空状态"}}))

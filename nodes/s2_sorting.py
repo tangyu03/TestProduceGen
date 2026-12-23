@@ -10,6 +10,7 @@ serves as the tiebreaker within topological levels during final ordering.
 """
 import copy
 import json
+import re
 from typing import Any
 from context.domain_precondition import base_data_entity_ids, object_existence
 from models.state import AgentState
@@ -56,7 +57,8 @@ def _entity_order_rank(cm: dict, topology_levels: dict, dependency_depth: dict) 
     return rank
 
 
-def _branch_split_expansion(procedures: list, cm: dict) -> tuple[list, list]:
+def _branch_split_expansion(procedures: list, cm: dict,
+                            state: AgentState | None = None) -> tuple[list, list]:
     """J3 互斥·生命周期分支拆分（2026-12-14 用户裁决，PROC-063 次序依赖复盘）。
 
     病灶：依赖链混合互斥分支——S3 的跨分支门禁只在「双方都有生命周期归属」
@@ -82,6 +84,11 @@ def _branch_split_expansion(procedures: list, cm: dict) -> tuple[list, list]:
 
     拆分值序 = branch_dimensions 元数据 values 序。变体过滤 thens：携带
     其它分支值括注（（测量审核）等）的 then 从本变体剔除。
+
+    分支相位重解析（2026-12-22）：S1 对双分支 TO 只按首分支视图解析一次相位
+    （_branch_value_of 取 branch_path 首值），拆分变体若沿用即错位——接收确认
+    测量审核变体按能力验证视图落 P2，排在 测量审核预通知 P3 之前。每个变体
+    按自身分支值重跑 _resolve_phase_for_transition（见 _re_resolve_phase）。
     """
     ctx = (cm or {}).get("_context", {}) or {}
     bds = [bd for bd in (ctx.get("branch_dimensions") or []) if bd.get("dimension")]
@@ -206,6 +213,59 @@ def _branch_split_expansion(procedures: list, cm: dict) -> tuple[list, list]:
                     return True
         return False
 
+    def _re_resolve_phase(clone: dict, p: dict, v: str) -> str:
+        """按变体分支值 v 重解析 TO 用例相位；返回变更说明（空串=未改）。
+
+        仅当原相位可完全归因于解析器（用 S1 实际采用的首分支值重算能复现）
+        时才替换：S1.A 同动作对齐等后处理抬升过的（basis 含 align.same_action）
+        以原相位为下限只抬不降；其它不可复现的（contextual/兜底等）不动。
+        """
+        if state is None:
+            return ""
+        s2 = clone.get("_S2_fields") or {}
+        orig = s2.get("phase")
+        if orig is None:
+            return ""
+        tos = [to_by_id[s] for s in (p.get("source_ids") or []) if to_by_id.get(s)]
+        if not tos:
+            return ""
+        from nodes.s1_generation import _resolve_phase_for_transition
+
+        def _res(bv: str) -> tuple:
+            best, basis = None, ""
+            for t in tos:
+                r = _resolve_phase_for_transition(
+                    t.get("entity", ""), t.get("dimension", ""), t.get("from"),
+                    t.get("to"), state,
+                    is_rollback=(t.get("direction") == "backward"),
+                    preconditions=t.get("preconditions"),
+                    constraint_predicate=t.get("constraint_predicate"),
+                    branch_value=bv)
+                if best is None or r["phase"] > best:
+                    best, basis = r["phase"], r.get("basis", "")
+            return best, basis
+
+        v0 = next((str(bp.get("value")) for bp in (tos[0].get("branch_path") or [])
+                   if isinstance(bp, dict) and bp.get("value")), "")
+        base0, _ = _res(v0)
+        if base0 is None:
+            return ""
+        aligned = "align.same_action" in str(s2.get("phase_basis") or "")
+        if base0 != orig and not aligned:
+            return ""
+        new, basis = _res(v)
+        if new is None:
+            return ""
+        if aligned:
+            new = max(new, int(orig))
+        if new == orig:
+            return ""
+        names = (state.get("phase_table") or {}).get("phase_names") or []
+        s2["phase"] = new
+        s2["phase_name"] = names[new] if new < len(names) else f"P{new}"
+        s2["phase_basis"] = f"{basis}; branch_split[{v}]"
+        return f"P{orig}→P{new}"
+
     out_remove: list = []
     out_add: list = []
     warnings_out: list = []
@@ -261,6 +321,11 @@ def _branch_split_expansion(procedures: list, cm: dict) -> tuple[list, list]:
                     kept.append(th)
                 clone["thens"] = kept
             out_add.append(clone)
+            chg = _re_resolve_phase(clone, p, v)
+            if chg:
+                warnings_out.append(
+                    f"S2.分支相位重解析: {p['temp_id']}-{v} {chg}"
+                    f"（{dim}={v} 视图）")
         out_remove.append(p["temp_id"])
         src = "own/TO" if _own_pairs(p) or to_pairs else "生产者推导"
         warnings_out.append(
@@ -280,9 +345,8 @@ def s2_sorting_node(state: AgentState) -> dict:
     1. Resolves any remaining contextual phase rules (P4-ctx) by expanding procedures
     2. Ensures all phases are non-null (fallback = 0)
     3. Sets phase_name from phase_table
-    4. Computes sort_key = [phase, type_priority, entity_entry_phase, entity,
-       dimension, chain_depth, topology_level, operation_lifecycle,
-       dimension_priority, gen_seq]
+    4. Computes sort_key = [phase, narr_branch, narr_row, ent_rank, dim_sort,
+       obligation_type, dimension_priority, gen_seq]
 
     Final sorting (topological by dependencies, sort_key as tiebreaker)
     and sequential ID assignment happen in S3 after all dependencies are bound.
@@ -365,7 +429,7 @@ def s2_sorting_node(state: AgentState) -> dict:
     # 有效归属跨 ≥2 分支维度值的用例按值拆变体（单分支自洽依赖链），
     # 在 contextual 展开之后、finalise/sort_key 之前，使变体走同一终态化。
     procedures, split_warnings = _branch_split_expansion(
-        procedures, state.get("coverage_model", {}))
+        procedures, state.get("coverage_model", {}), state)
     warnings.extend(split_warnings)
 
     # ── Finalise S2 fields and compute sort_key ──
@@ -410,11 +474,178 @@ def s2_sorting_node(state: AgentState) -> dict:
     # richness, dependency_depth).  Leaves (日志) reach the tail via S0's leaf_level.
     entity_order_rank = _entity_order_rank(cm, topology_levels, dependency_depth)
 
-    # ── 数据段相位 (断点③ 修复): 无业务锚的数据操作整体落尾 ──
-    # 无业务锚 = ot ∈ {CRUD, INVALID, RULE, FIELD_VALIDATION} 且无维度且
-    # object_existence(cm, state, entity) 为 None (管理类实体/无创建转换)。
-    # 判定与 S3 Guard 7 共用同一事实源 (context.domain_precondition.object_existence),
-    # 数据驱动, 不硬编码实体名。此类 proc 此前以 phase 0 + 零依赖 + dim='￿'
+    # ── 叙事序 (2026-12-17 用户裁决: 提交报名不得排在缴费/报名审核之后) ──
+    # 病灶：相位桶内跨实体排序靠 ent_rank(基础数据→主业务) + 维度业务序，
+    # 文档叙事序（流程表行序）不参与——fa 相位是维度内秩（报名中/报名成功/
+    # 已缴费 各维第二值行 → 全部 P1），跨维度不可比；同一相位桶里 能力验证
+    # 计划发布(row3) 的项目状态用例被 E-BMJL<E-XM 实体序压到 报名记录簇
+    # 之后，报名(row4) 用例又排在报名审核/缴费行的测量审核变体后面。
+    # 修复：sort_key 相位后插入叙事位 (branch_idx, row_idx)——
+    #   branch_idx: 用例有效分支值在 branch_dimensions values 序中的秩
+    #     （叙事分支 = 值有流程表者优先；§19.1 能力验证 先于 §19.2 测量审核）；
+    #   row_idx: source TO action 在该分支流程表的行 → 给定/锚状态值首现行
+    #     → 无证据 -1（表前序：新建项目等容器创建、无锚操作——后者由
+    #     stage_hint 锚状态补证据后自然落位）。
+    # 数据全部来自 _context.flow_tables / branch_dimensions / TO /
+    # phase_basis（floor 转换 id 反查分支），无硬编码实体/维度/值。
+    # 解析失败的用例 (-1,-1) 排相位桶头部（维持旧早位行为）。
+    _ctx2 = cm.get("_context", {}) or {}
+    _fts = _ctx2.get("flow_tables") or []
+    _ft_branches = {str(ft.get("branch") or "") for ft in _fts if ft.get("branch")}
+    # action → {branch: min row}; (entity_id, dim, value) → {branch: min row}
+    _ft_action_rows: dict[str, dict[str, int]] = {}
+    _ft_state_rows: dict[tuple[str, str, str], dict[str, int]] = {}
+    for _ft in _fts:
+        _br = str(_ft.get("branch") or "")
+        if not _br:
+            continue
+        for _r in _ft.get("rows") or []:
+            try:
+                _rno = int(_r.get("row"))
+            except (TypeError, ValueError):
+                continue
+            for _a in _r.get("actions") or []:
+                _m = _ft_action_rows.setdefault(str(_a), {})
+                if _br not in _m or _rno < _m[_br]:
+                    _m[_br] = _rno
+            for _vk, _vals in (_r.get("values") or {}).items():
+                if not isinstance(_vk, str) or "." not in _vk:
+                    continue
+                _eid, _dim = _vk.split(".", 1)
+                for _v in _vals or []:
+                    _d = _ft_state_rows.setdefault((str(_eid), str(_dim), str(_v)), {})
+                    if _br not in _d or _rno < _d[_br]:
+                        _d[_br] = _rno
+    _bd_value_order: dict[str, int] = {}
+    for _bd in _ctx2.get("branch_dimensions") or []:
+        for _v in _bd.get("values") or []:
+            if str(_v) not in _bd_value_order:
+                _bd_value_order[str(_v)] = len(_bd_value_order)
+    # 叙事钟分支 = 既有流程表又是分支维度值的分支（pt15 项目类型：能力验证/测量审核）。
+    # 文档有此类分支时，叙事钟只由它们定义；结果分支值（审核结果=通过/退回修改、
+    # 评分方式）不是文档级分支，其在 branch_dimensions 全局值序中的秩（2/3…）会与
+    # 流程表分支秩（0/1）混排，把无表行的用例挤到测量审核分支之后（2026-12-23 用户
+    # 裁决 PROC-021：实验室审核通过→启用 被排到缴费/开票之后）。无此类分支的文档
+    # （PT017：单表 default + 任务级别 A/B/C）仍按分支维度值序排（保持原行为）。
+    _clock_branches = {v for v in _ft_branches if v in _bd_value_order}
+    _to_by_id = {t.get("id"): t for t in (cm.get("transition_obligations") or [])
+                 if isinstance(t, dict) and t.get("id")}
+    _eo_by_id = {e.get("id"): e for e in (cm.get("entity_obligations") or [])
+                 if isinstance(e, dict) and e.get("id")}
+    _CREATION_STATES = {"(初始)", "初始", "(none)", "none", "(null)", "null", "(None)", "None"}
+
+    def _narrative_tids(p: dict) -> list:
+        out = []
+        for _sid in p.get("source_ids", []) or []:
+            _m = re.match(r"^(T-\d+)", _sid) if isinstance(_sid, str) else None
+            if _m:
+                out.append(_m.group(1))
+        return out
+
+    def _branch_of_tids(tids: list) -> str | None:
+        for _tid in tids:
+            _t = _to_by_id.get(_tid) or {}
+            _bvs = [str(v) for v in (_t.get("branch_values") or []) if v]
+            _tb = [v for v in _bvs if v in _ft_branches]
+            if _tb:
+                return _tb[0]
+            if _bvs:
+                return _bvs[0]
+        return None
+
+    def _narrative_pos(p: dict) -> tuple[int, int]:
+        # 分支值：自身 branch given（值有流程表者优先）→ source TO → phase_basis
+        # 中的 floor/前置转换 id（existence_floor.T-022.P1 等）。
+        _own: list[str] = []
+        for _g in p.get("givens") or []:
+            if _g.get("given_type") == "branch" and _g.get("state"):
+                _own.extend(v for v in str(_g["state"]).split("/") if v)
+        _tabbed = [v for v in _own if v in _ft_branches]
+        if _tabbed:
+            branch_val = _tabbed[0]
+        elif _clock_branches or not _own:
+            # 有叙事钟分支时结果分支值不进叙事钟 → 退回 TO/phase_basis 解析，
+            # 由下方 _clock_branches 成员判定统一归 (-1,-1)
+            branch_val = None
+        else:
+            branch_val = _own[0]
+        if branch_val is None:
+            branch_val = _branch_of_tids(_narrative_tids(p))
+            if branch_val is None:
+                _m = re.search(r"T-\d+", str((p.get("_S2_fields") or {}).get("phase_basis") or ""))
+                if _m:
+                    branch_val = _branch_of_tids([_m.group(0)])
+        if branch_val is None or (_clock_branches and branch_val not in _clock_branches):
+            return (-1, -1)
+        # 行：source TO action 行 → 门禁转换 (gated_transition_ids) 行 →
+        # 给定/锚状态值首现行（实体名归一 id；restatement 等实体级 target
+        # 无维度限定，值在该实体恰好只落一个维度列时才采纳——同名值跨
+        # 维度歧义不裁决）→ -1。
+        # 门禁用例（原子单元=门禁状态×被门禁操作，2026-12-16 裁决）的
+        # source_ids 是 RO-BR-*/EO-* 无 TO，被门禁动作行号在
+        # gated_transition_ids 里——负面用例归簇到被门禁动作行。
+        _to_cands = _narrative_tids(p)
+        _m2 = re.search(r"T-\d+", str((p.get("_S2_fields") or {}).get("phase_basis") or ""))
+        if _m2:
+            _to_cands.append(_m2.group(0))
+        _to_cands.extend(str(x) for x in (p.get("gated_transition_ids") or []) if x)
+        row = None
+        # 叙事锚（2026-12-22 裁决 PROC-063，台账行序≠因果顺序）：转换 note.narr_anchor_action
+        # 声明本动作在叙事中紧跟哪个动作之后执行（按分支给值或单值），叙事行取锚动作行
+        # 而非本动作的台账行；EO 来源用例经 linked_transitions 取到声明锚的 TO。
+        _anchor_cands = list(_to_cands)
+        for _sid in p.get("source_ids", []) or []:
+            _eo = _eo_by_id.get(_sid) if isinstance(_sid, str) else None
+            if _eo:
+                _anchor_cands.extend(str(x) for x in (_eo.get("linked_transitions") or []))
+        for _tid in _anchor_cands:
+            _na = ((_to_by_id.get(_tid) or {}).get("note") or {}).get("narr_anchor_action")
+            if not _na:
+                continue
+            _anch = _na.get(branch_val) if isinstance(_na, dict) else _na
+            _arow = (_ft_action_rows.get(str(_anch or "")) or {}).get(branch_val)
+            if _arow is not None:
+                row = _arow
+                break
+        for _tid in ([] if row is not None else _to_cands):
+            _t = _to_by_id.get(_tid) or {}
+            _br_map = _ft_action_rows.get(str(_t.get("action") or "")) or {}
+            if branch_val in _br_map:
+                row = _br_map[branch_val]
+                break
+        if row is None:
+            for _g in p.get("givens") or []:
+                if _g.get("given_type") not in ("state", "event", "restatement"):
+                    continue
+                _st = str(_g.get("state") or "")
+                if not _st or _st in _CREATION_STATES or _st == "存在":
+                    continue
+                _tgt = str(_g.get("target") or "")
+                if "." not in _tgt:
+                    # 实体级 target（restatement/字段域）：值须在该实体恰好
+                    # 只落一个维度列才采纳，避免跨维度同名值误判
+                    _eid = entity_name_map.get(_tgt, _tgt)
+                    for _v in _st.split("/"):
+                        _dims = {dm for (e2, dm, v2) in _ft_state_rows
+                                 if e2 == str(_eid) and v2 == _v}
+                        if len(_dims) == 1:
+                            _d = _ft_state_rows.get((str(_eid), next(iter(_dims)), _v)) or {}
+                            if branch_val in _d and (row is None or _d[branch_val] < row):
+                                row = _d[branch_val]
+                    continue
+                _ename, _dim = _tgt.split(".", 1)
+                _eid = entity_name_map.get(_ename, _ename)
+                for _v in _st.split("/"):
+                    _d = _ft_state_rows.get((str(_eid), str(_dim), _v)) or {}
+                    if branch_val in _d and (row is None or _d[branch_val] < row):
+                        row = _d[branch_val]
+        return (_bd_value_order.get(branch_val, -1), row if row is not None else -1)
+
+    # ── 数据段相位 (断点③ 修复): 基础数据实体的数据操作整体落尾 ──
+    # 落尾 = ot ∈ {CRUD, INVALID, RULE, FIELD_VALIDATION} 且无维度且
+    # 实体属基础数据 (base_data_entity_ids: topology 0 ∪ 隔离叶子) 或无创建锚
+    # (object_existence None)。2026-12-18 起存在锚按「有创建转换」判别, 落尾
+    # 判据与之解耦 (拓扑分层)。数据驱动, 不硬编码实体名。此类 proc 此前以 phase 0 + 零依赖 + dim='￿'
     # 的身份插在实体流之间形成堆头 (PT017: 项目/标准库/发票/实验室 数据操作 pile-up)。
     # 抬到数据段相位 (主流程 max_phase + 1) 后, 它们在 S3 拓扑排序 (sort_key[0]=phase)
     # 中作为零依赖源最后弹出 → 主流程优先 + 尾部数据操作与规则验证段。
@@ -480,8 +711,12 @@ def s2_sorting_node(state: AgentState) -> dict:
         if not s2.get("phase_basis"):
             s2["phase_basis"] = f"fallback: entity={proc['entity']} phase={s2['phase']}"
 
-        # 数据操作相位后置 (断点③): 无业务锚 (object_existence None) 的
+        # 数据操作相位后置 (断点③): 基础数据实体 (base_data_entity_ids: topology 0
+        # ∪ 隔离叶子) 或无创建锚 (object_existence None) 的
         # CRUD/RULE/FIELD_VALIDATION/INVALID 且无维度 → 抬到数据段相位。
+        # 2026-12-18: 存在锚定改按「有创建转换」判别后, topology 0 的 用户/导入任务/
+        # 标准库 等也有了锚 (Given/依赖正确), 但叙事上仍属数据段 (主流程以主实体
+        # 生命周期为轴), 后置判据因此改为拓扑分层而非锚的有无。
         # 相位抬升在 phase_name 赋值之前, 故 phase_name 自动落到 P{data_section_phase}。
         ot = proc.get("obligation_type", ObligationType.UNSPECIFIED)
         if cm and ot in _deferrable_ots:
@@ -492,11 +727,12 @@ def s2_sorting_node(state: AgentState) -> dict:
                     proc_entity if proc_entity in topology_levels
                     else entity_name_map.get(proc_entity, proc_entity)
                 )
-                if object_existence(cm, state, _eid) is None:
+                if (_eid in base_data_entity_ids(state)
+                        or object_existence(cm, state, _eid) is None):
                     s2["phase"] = data_section_phase
                     s2["phase_basis"] = (
-                        f"data_section_defer: {proc_entity} unanchored "
-                        f"(object_existence None)"
+                        f"data_section_defer: {proc_entity} base-data "
+                        f"(topology 0 / leaf, or object_existence None)"
                     )
 
         # Set phase_name
@@ -504,15 +740,15 @@ def s2_sorting_node(state: AgentState) -> dict:
         phase = s2["phase"]
         s2["phase_name"] = phase_names[phase] if phase < len(phase_names) else f"P{phase}"
 
-        # Build sort_key — 8-dimensional (v29 #16: +topology_level):
-        # [phase, topology_level, entity_entry_phase, entity, dimension,
+        # Build sort_key — 9-dimensional (v29 #16: +topology_level; 2026-12-17: +叙事位):
+        # [phase, narr_branch, narr_row, ent_rank, dim_sort,
         #  obligation_type, dimension_priority, gen_seq]
         #
-        # v29 #16: added topology_level as the 2nd dimension.
-        # - L0 entities (基础数据维护: 标准库/实验室/子领域) sort BEFORE
-        #   L1 entities (主业务: 项目/报名记录) within the same phase.
-        # - This ensures base-data maintenance procedures are tested BEFORE
-        #   project-creation procedures, matching business intuition.
+        # 叙事位 (branch_idx, row_idx)：文档流程表行序 = 分支内业务叙事时钟，
+        # branch 枚举序 = §19.1→§19.2 文档呈现序。相位桶内先按叙事序，
+        # 再落 ent_rank（基础数据/容器优先——表前序创建案 -1 在叙事位内
+        # 自然先于表行）。fa 相位是维度内秩，跨维度同相位桶的先后由本位
+        # 承载（2026-12-17 用户裁决：提交报名不得排在缴费/报名审核后）。
         #
         # Removed (redundant with dependency DAG):
         # - chain_depth       : derived from transition_upstream_map, which is
@@ -534,6 +770,8 @@ def s2_sorting_node(state: AgentState) -> dict:
         # Replaces topology_level + entity_entry_phase + entity-string keys.
         ent_rank = entity_order_rank.get(proc_entity, 900)
 
+        narr_b, narr_r = _narrative_pos(proc)
+
         # Dimension: real dimensions sort by dim_flow_rank (\u7ef4\u5ea6\u4e1a\u52a1\u5e8f, \u89c1\u4e0a)
         # \u2014 \u540c\u5b9e\u4f53\u5185\u7ef4\u5ea6\u5148\u540e\u8ddf\u968f\u6587\u6863\u53d9\u4e8b\u5e8f.
         # \u65e0\u7ef4\u5ea6\u8f85\u52a9\u7528\u4f8b\uff08T6 invalid / T7 rule / T9 field-validation\uff09\u6ca1\u6709
@@ -549,6 +787,8 @@ def s2_sorting_node(state: AgentState) -> dict:
 
         s2["sort_key"] = [
             s2.get("phase", 0),
+            narr_b,  # 叙事分支枚举序 (-1=未解析 → 相位桶头)
+            narr_r,  # 叙事流程表行序 (-1=表前序/无证据)
             ent_rank,  # entity dependency order (base data → main flow → config tail)
             dim_sort,
             ot,  # obligation_type: 1-7 primary, 8-9 auxiliary

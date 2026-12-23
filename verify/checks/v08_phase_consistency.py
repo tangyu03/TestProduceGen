@@ -22,7 +22,12 @@
     报名行）；STRICT_FORWARD 删除：to 首现 < from 首现的再生产边合法
     （结果退回修改 P4 → 结果已提交 P3，执行相位由 max 规则承载）。
   - 动态目标（to 以 "$" 开头）不参与比对；Type1 post_state 非空检查保留。
+  - 相位脊柱（2026-12-22）：P1 _context.phase_config.spine 声明主维列时，oracle
+    按同一契约独立重推脊柱校准 fa（_spine_fa，见该处注释），叙述维仅在
+    有生产动作行证据时建 by_branch；未声明脊柱的数据源仍按列内秩复算。
 """
+import re
+
 from models.schema import ObligationType
 
 from .base import CheckResult, get_procedures
@@ -150,6 +155,156 @@ def _branch_of(to: dict, flow_branches: set) -> str:
     return ""
 
 
+def _proc_branch(proc: dict, flow_branches: set) -> str:
+    """过程自身的流程分支（branch Given 的 state）；跨分支 TO 经 J3 拆分后
+    每个过程各属一支，须按过程分支取 fa 视图，不能按 TO 首支一刀切。"""
+    for g in (proc or {}).get("givens") or []:
+        if (g or {}).get("given_type") == "branch" and g.get("state") in flow_branches:
+            return str(g["state"])
+    return ""
+
+
+# ---- 相位脊柱 oracle（2026-12-22，P1 _context.phase_config.spine 声明时启用）----
+# 契约与 P2 _spine_apply 相同、代码独立：表维状态相位 = 列首现行 / 正向出生
+# 动作行的主维相位（行相位 = 该行及之前最近出现的主维状态列内秩，首起始行前
+# 取主维最小秩）；正向生产者 from 态为下限；生产者全为回退的回退态取 from+1
+# （有正向后继）或 from（终态）；回退态不作下限源/出生行证据；无证据无种子
+# 的孤值接续 max+1。叙述维仅在某个生产动作在脊柱表中有行时按行校准，并建
+# by_branch（无表证状态保留动作步骤秩）。
+
+def _spine_spec(ctx: dict) -> tuple | None:
+    sp = (ctx.get("phase_config") or {}).get("spine")
+    if isinstance(sp, dict):
+        sp = [sp.get("entity"), sp.get("dimension")]
+    if isinstance(sp, (list, tuple)) and len(sp) == 2 and all(sp):
+        return str(sp[0]), str(sp[1])
+    return None
+
+
+def _col_rows_numbered(key: str, flow_tables: list, branch: str) -> list:
+    """[(row_no, [values])]——脊柱需要行号。"""
+    for ft in flow_tables or []:
+        if branch and ft.get("branch", "") != branch:
+            continue
+        rows = [(r.get("row"), list((r.get("values") or {}).get(key) or []))
+                for r in (ft.get("rows") or [])
+                if (r.get("values") or {}).get(key)]
+        if branch or rows:
+            return rows
+    return []
+
+
+def _rows_with_actions(flow_tables: list, branch: str, key: str) -> list:
+    """(指定分支的) 流程表 [(row_no, [actions])]；branch 为空取第一张含 key 列的表。"""
+    for ft in flow_tables or []:
+        if branch and ft.get("branch", "") != branch:
+            continue
+        rows = [(r.get("row"), list(r.get("actions") or []))
+                for r in (ft.get("rows") or [])]
+        if branch or any((r.get("values") or {}).get(key)
+                         for r in (ft.get("rows") or [])):
+            return rows
+    return []
+
+
+def _same_action(action, acts: list) -> bool:
+    parts = {x.strip() for x in re.split(r"[,，]", action or "") if x.strip()}
+    return any(parts & {y.strip() for y in re.split(r"[,，]", b or "") if y.strip()}
+               for b in (acts or []))
+
+
+def _spine(si: dict, spec: tuple, tos: list, flow_tables: list,
+           branch: str, fa_primary: dict) -> tuple | None:
+    """(行相位 {row_no: phase}, 表行 [(row_no, actions)])；主维在本视图无表 → None。"""
+    ent, dim = spec
+    pkey = f"{ent}.{dim}"
+    prows = _col_rows_numbered(pkey, flow_tables, branch)
+    if not prows:
+        return None
+    table_rows = _rows_with_actions(flow_tables, branch, pkey)
+    start = {}
+    for s in fa_primary:
+        rn = next((r for r, vs in prows if s in vs), None)
+        if rn is None:
+            for t in tos:
+                if (t.get("entity") == ent and t.get("dimension") == dim
+                        and t.get("to") == s):
+                    rn = next((r for r, acts in table_rows
+                               if _same_action(t.get("action"), acts)), None)
+                    if rn is not None:
+                        break
+        if rn is not None:
+            start[s] = rn
+    base = min(fa_primary.values()) if fa_primary else 0
+    return ({rn: max([base] + [fa_primary[s] for s, r0 in start.items() if r0 <= rn])
+             for rn, _ in table_rows}, table_rows)
+
+
+def _spine_fa(ent: str, dim: str, declared: list, tos: list, spine: tuple,
+              col_rows: list, fa0: dict) -> dict:
+    srows, table_rows = spine
+    prods = {s: [] for s in declared}
+    for t in tos:
+        if t.get("entity") == ent and t.get("dimension") == dim and t.get("to") in prods:
+            prods[t["to"]].append(t)
+    rollback = {s for s, ps in prods.items()
+                if ps and all(t.get("direction") == "backward" for t in ps)}
+    fwd_succ = {t.get("from") for t in tos
+                if t.get("entity") == ent and t.get("dimension") == dim
+                and t.get("from") in prods and t.get("direction") != "backward"}
+    fa = {}
+    for s in declared:
+        cands = []
+        cr = next((r for r, vs in col_rows if s in vs), None)
+        if cr in srows:
+            cands.append(srows[cr])
+        for t in prods[s]:
+            if t.get("direction") == "backward":
+                continue
+            r = next((r for r, acts in table_rows if _same_action(t.get("action"), acts)), None)
+            if r in srows:
+                cands.append(srows[r])
+        if cands:
+            fa[s] = max(cands)
+        elif s in fa0:
+            fa[s] = fa0[s]
+    for _it in range(1000):          # 回退态不作下限源，理论上必收敛；上限防 hang
+        changed = False
+        for s in declared:
+            if s not in fa and not prods[s]:
+                continue
+            fwd = [fa[t["from"]] for t in prods[s]
+                   if t.get("direction") != "backward" and t.get("from") in fa
+                   and t["from"] not in rollback]
+            bwd = [fa[t["from"]] for t in prods[s]
+                   if t.get("direction") == "backward" and t.get("from") in fa
+                   and t["from"] not in rollback]
+            tgt = fa.get(s, -1)
+            if fwd:
+                tgt = max(tgt, max(fwd))
+            elif bwd and s in rollback:
+                tgt = max(tgt, max(bwd) + (1 if s in fwd_succ else 0))
+            if tgt >= 0 and tgt != fa.get(s):
+                fa[s] = tgt
+                changed = True
+        if not changed:
+            break
+    rank = (max(fa.values()) + 1) if fa else 0
+    for s in declared:
+        if s not in fa:
+            fa[s] = rank
+            rank += 1
+    return fa
+
+
+def _has_narrative_evidence(ent: str, dim: str, declared: list, tos: list,
+                            table_rows: list) -> bool:
+    return any(_same_action(t.get("action"), acts)
+               for t in tos if t.get("entity") == ent and t.get("dimension") == dim
+               and t.get("to") in declared
+               for _r, acts in table_rows)
+
+
 def check(output: dict, spec: dict) -> CheckResult:
     res = CheckResult(check_id=CHECK_ID, severity="blocker", suspected_stage="P2",
                       suspected_files=["context/generate_obligation_model.py",
@@ -170,7 +325,34 @@ def check(output: dict, spec: dict) -> CheckResult:
 
     flow_branches = _flow_branches(flow_tables)
     flow_branch_set = set(flow_branches)
+    spec = _spine_spec(ctx)
     hygiene = []
+
+    def _oracle(ent, dname, states, initial, b):
+        """分支视图 b 的 fa oracle → (fa, 叙述维脊柱校准标志)。
+        无脊柱声明：列内秩（与 P2 旧语义同）。
+        有脊柱声明：主维自身保持列内秩（避免自指）；表维按脊柱校准，无行证据
+        状态无种子（孤值接续 max+1）；叙述维仅在某个生产动作在脊柱表中有行时
+        按脊柱校准（无表证状态保留动作步骤秩）；分支表缺列回退全局视图。"""
+        if b and not _col_rows_numbered(f"{ent}.{dname}", flow_tables, b) \
+                and _col_rows(f"{ent}.{dname}", flow_tables, ""):
+            return _oracle(ent, dname, states, initial, ""), False
+        base = _fa_recompute(ent, dname, states, initial, tos, flow_tables, branch=b)
+        if not spec or (ent, dname) == spec:
+            return base, False
+        pdim = next((d for d in (si.get(spec[0]) or {}).get("dimensions", [])
+                     if d.get("dimension_name") == spec[1]), {})
+        primary = _fa_recompute(spec[0], spec[1], pdim.get("states", []),
+                                pdim.get("initial", ""), tos, flow_tables, branch=b)
+        sp = _spine(si, spec, tos, flow_tables, b, primary)
+        if sp is None:
+            return base, False
+        col_rows = _col_rows_numbered(f"{ent}.{dname}", flow_tables, b)
+        if col_rows:
+            return _spine_fa(ent, dname, states, tos, sp, col_rows, {}), False
+        if not _has_narrative_evidence(ent, dname, states, tos, sp[1]):
+            return base, False
+        return _spine_fa(ent, dname, states, tos, sp, [], base), True
 
     # ①②: 全维度全分支 fa 复算 == state_info 相位映射
     fa_cache = {}
@@ -181,27 +363,27 @@ def check(output: dict, spec: dict) -> CheckResult:
             dname = dim.get("dimension_name", "")
             states = dim.get("states", []) or []
             initial = dim.get("initial", "")
-            for b in [""] + flow_branches:
-                fa_cache[(ent, dname, b)] = _fa_recompute(
-                    ent, dname, states, initial, tos, flow_tables, branch=b)
             pm = dim.get("phase_mapping") or {}
-            oracle = fa_cache[(ent, dname, "")]
+            oracle, _ = _oracle(ent, dname, states, initial, "")
+            fa_cache[(ent, dname, "")] = oracle
             if pm != oracle:
                 res.fail({"machine": f"{ent}.{dname}", "kind": "global",
                           "reason": "phase_mapping != first-appearance oracle",
                           "model_map": pm, "oracle_map": oracle})
             has_col = bool(_col_rows(f"{ent}.{dname}", flow_tables, ""))
             pmb = dim.get("phase_mapping_by_branch") or {}
-            if has_col:
-                for b in flow_branches:
-                    if pmb.get(b) != fa_cache[(ent, dname, b)]:
+            for b in flow_branches:
+                fa_b, narr_spine = _oracle(ent, dname, states, initial, b)
+                fa_cache[(ent, dname, b)] = fa_b
+                if has_col or narr_spine:
+                    if pmb.get(b) != fa_b:
                         res.fail({"machine": f"{ent}.{dname}", "kind": f"branch[{b}]",
                                   "reason": "phase_mapping_by_branch != fa oracle",
                                   "model_map": pmb.get(b),
-                                  "oracle_map": fa_cache[(ent, dname, b)]})
-            elif pmb:
-                hygiene.append(f"{ent}.{dname}: 叙述维（无流程表列）不应建 "
-                               f"phase_mapping_by_branch（键 {list(pmb)}）")
+                                  "oracle_map": fa_b})
+                elif pmb:
+                    hygiene.append(f"{ent}.{dname}: 叙述维（无流程表列、无脊柱行证）"
+                                   f"不应建 phase_mapping_by_branch（键 {list(pmb)}）")
 
     # ③: 转换过程执行相位 >= max(fa[from], fa[to])（raise-only 抬升合法）
     to_by_id = {t.get("id"): t for t in tos if t.get("id")}
@@ -221,23 +403,35 @@ def check(output: dict, spec: dict) -> CheckResult:
         if dim_info is None:
             continue
         b = _branch_of(t, flow_branch_set)
-        fa = fa_cache.get((ent, dname, b))
-        if fa is None:
-            fa = _fa_recompute(ent, dname, dim_info.get("states", []) or [],
-                               dim_info.get("initial", ""), tos, flow_tables, branch=b)
-            fa_cache[(ent, dname, b)] = fa
         f, to = t.get("from"), t.get("to")
-        eps = []
-        if isinstance(f, str) and f and f in fa:
-            eps.append(fa[f])
-        if isinstance(to, str) and to and \
-                not to.startswith(_DYNAMIC_PREFIX) and to in fa:
-            eps.append(fa[to])
-        if not eps:
+        procs = procs_by_source.get(tid, [])
+        # 过程相位锚按过程自身分支视图取（J3 拆分后同一 TO 的过程分属各支）
+        anchors = {}
+        for p in procs:
+            pb = _proc_branch(p, flow_branch_set) or b
+            if pb not in anchors:
+                fa = fa_cache.get((ent, dname, pb))
+                if fa is None:
+                    fa, _ = _oracle(ent, dname, dim_info.get("states", []) or [],
+                                    dim_info.get("initial", ""), pb)
+                    fa_cache[(ent, dname, pb)] = fa
+                eps = []
+                if isinstance(f, str) and f and f in fa:
+                    eps.append(fa[f])
+                if isinstance(to, str) and to and \
+                        not to.startswith(_DYNAMIC_PREFIX) and to in fa:
+                    eps.append(fa[to])
+                anchors[pb] = (fa, max(eps) if eps else None)
+        if all(base is None for _fa, base in anchors.values()):
             hygiene.append(f"{tid}: 端点均不在 fa 映射（未声明态），跳过执行相位断言")
             continue
-        base = max(eps)
-        for p in procs_by_source.get(tid, []):
+        for p in procs:
+            pb = _proc_branch(p, flow_branch_set) or b
+            fa, base = anchors[pb]
+            if base is None:
+                hygiene.append(f"{p.get('temp_id')}({tid}): 分支[{pb or '全局'}]端点均不在 "
+                               f"fa 映射（未声明态），跳过执行相位断言")
+                continue
             phase = ((p.get("_S2_fields") or {}).get("phase"))
             if not isinstance(phase, (int, float)):
                 res.fail({"temp_id": p.get("temp_id"), "to": tid,
@@ -255,7 +449,7 @@ def check(output: dict, spec: dict) -> CheckResult:
                 continue
             if phase < base:
                 res.fail({"temp_id": p.get("temp_id"), "to": tid,
-                          "from": f, "to_state": to, "branch": b or None,
+                          "from": f, "to_state": to, "branch": pb or None,
                           "reason": "procedure phase below max(fa[from],fa[to]) anchor",
                           "expected_min": base, "actual": int(phase),
                           "fa_from": fa.get(f) if isinstance(f, str) else None,

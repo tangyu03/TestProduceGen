@@ -4,10 +4,13 @@
 与基础数据, 从 P2 数据层的创建转换 (from=None) 派生对象存在性锚定。被 S1
 (Given 生成 + 相位底) 与 S3 (Guard 7 依赖绑定) 消费, 不硬编码任何领域名词。
 
-不变量: 管理类实体 (topology_level 0 或 S0 隔离叶子, 专家/角色/机构/用户/
-日志/配置) 保持 "=存在" 弱 Given 是合理的, 不做领域前置。S0 把隔离叶子
-(如 日志) 提升到独立高层级 (leaf_level, 用于排序), 但这里显式排除 → 叶子
-仍是管理类, 不进入业务生命周期。
+不变量 (2026-12-18 修订): 存在锚定的判据是「实体有创建转换 (from=None,
+自身或 composition 父)」, 不再按 topology_level 判别——PT017 的 用户/导入任务/
+导出任务/扫描任务 与 pt15 的 标准库/实验室/评价 都是 topology 0 却有创建
+转换 (T-100 用户创建→正常 等), 其非创建操作 (编辑用户/登录/修改标准库) 同样
+以实例已存在为前提, 此前被判为"管理类"只给「操作入口可用」哨兵 (渲染层丢弃
+→ 用例无 Given)。无创建转换的实体 (部门/角色/日志 等纯基础数据) 仍返回 None,
+S1 以 "{实体}已存在" 复述作存在前置。S0 隔离叶子 (如 日志) 显式排除。
 
 语义 (与 DECISIONS ⑭/⑱ 一致):
   - 对实体 E 的非创建操作 (查看/修改/删除), 仅在 E 的实例已存在时语义有效。
@@ -35,6 +38,10 @@ def lifecycle_entity_ids(state: dict) -> set[str]:
     数据驱动, 非名字硬编码。S0 已把 {E-PLAN:1, E-PROJ:1, E-ATT:2, E-SCORE:1}
     标为 >0; 隔离叶子 (如 日志) 虽被提到 leaf_level (>0), 但显式排除 → 仍是
     管理类, 不做领域前置。
+
+    注意 (2026-12-18): 存在锚定 (object_existence) 已改按「有创建转换」判别,
+    不再查本谓词——topology 0 但有创建转换的实体 (用户/导入任务/标准库) 也
+    派生存在锚。本谓词仅供 tier2_verify 等按 S0 分层统计使用。
     """
     topo = state.get("topology_levels") or {}
     leaves = leaf_entity_ids(state)
@@ -122,7 +129,7 @@ def object_existence(cm: dict, state: dict, entity: str) -> dict | None:
       creation_to_ids — 锚定维度上全部创建转换 id (S3 依赖绑定用,
                         T-015[a/b/c] 同维分支全绑, T-013 异维不绑)
     """
-    if entity not in lifecycle_entity_ids(state):
+    if entity in leaf_entity_ids(state):
         return None
     obj_entity = entity
     anchor = _anchor_creation(cm, state, entity)

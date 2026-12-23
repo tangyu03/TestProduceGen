@@ -113,7 +113,7 @@
         "context/generate_obligation_model.py",
         "nodes/s1_generation.py"
       ],
-      "note": "hygiene: PROC-092(T-007): 相位 5 > max 锚 3（raise-only 合法抬升，复核） | PROC-094(T-008): 相位 5 > max 锚 3（raise-only 合法抬升，复核） | PROC-102(T-009): 相位 5 > max 锚 4（raise-only 合法抬升，复核） | PROC-104(T-010): 相位 5 > max 锚 4（raise-only 合法抬升，复核） | PROC-042(T-011): 相位 1 > max 锚 0（raise-only 合法抬升，复核） | PROC-059(T-013): 相位 2 > max 锚 1（raise-only 合法抬升，复核） | PROC-060(T-013): 相位 2 > max 锚 1（raise-only 合法抬升，复核） | PROC-061(T-014): 相位 2 > max 锚 1（raise-only 合法抬升，复核） | PROC-065(T-014): 相位 2 > max 锚 1（raise-only 合法抬升，复核） | PROC-067(T-015): 相位 3 > max 锚 2（raise-only 合法抬升，复核）"
+      "note": "hygiene: PROC-088(T-014): 相位 3 > max 锚 2（raise-only 合法抬升，复核） | PROC-046(T-019): 相位 1 > max 锚 0（raise-only 合法抬升，复核） | PROC-048(T-020): 相位 1 > max 锚 0（raise-only 合法抬升，复核） | PROC-020(T-054): 相位 1 > max 锚 0（raise-only 合法抬升，复核） | PROC-082(T-055): 相位 3 > max 锚 2（raise-only 合法抬升，复核） | PROC-083(T-056): 相位 3 > max 锚 2（raise-only 合法抬升，复核） | PROC-084(T-057): 相位 3 > max 锚 2（raise-only 合法抬升，复核） | PROC-008(T-059): foundation_band 整带前置（phase=0 < max 锚 1，声明覆盖豁免） | PROC-006(T-060): foundation_band 整带前置（phase=0 < max 锚 1，声明覆盖豁免） | PROC-005(T-061): foundation_band 整带前置（phase=0 < max 锚 1，声明覆盖豁免）"
     },
     {
       "check_id": "V09",
@@ -133,14 +133,56 @@
       "result": "pass",
       "severity": "blocker",
       "fail_count": 0,
-      "evidence": [],
+      "evidence": [
+        {
+          "refused_obligations": [
+            "FIELD-VAL-E-BMJL.实验室名称",
+            "FIELD-VAL-E-BMJL.报名编号",
+            "FIELD-VAL-E-BMJL.机构代码",
+            "FIELD-VAL-E-BMJL.证书编号",
+            "FIELD-VAL-E-BMJL.评价得分",
+            "FIELD-VAL-E-BMJL.评价结果",
+            "FIELD-VAL-E-BMJL.财务备注",
+            "FIELD-VAL-E-BZ.描述",
+            "FIELD-VAL-E-LAB.CMA证书编号",
+            "FIELD-VAL-E-LAB.CNAS证书号",
+            "FIELD-VAL-E-LAB.企业类型",
+            "FIELD-VAL-E-LAB.企业规模",
+            "FIELD-VAL-E-LAB.实验室名称",
+            "FIELD-VAL-E-LAB.已获CMA认可",
+            "FIELD-VAL-E-LAB.已获CNAS认可",
+            "FIELD-VAL-E-LAB.座机号码",
+            "FIELD-VAL-E-LAB.法人名称",
+            "FIELD-VAL-E-LAB.统一社会信用代码",
+            "FIELD-VAL-E-LAB.联系人",
+            "FIELD-VAL-E-LAB.联系电话",
+            "FIELD-VAL-E-LAB.行政区域",
+            "FIELD-VAL-E-LAB.详细地址",
+            "FIELD-VAL-E-LAB.邮箱",
+            "FIELD-VAL-E-LAB.默认实验室",
+            "FIELD-VAL-E-PJ.及格分",
+            "FIELD-VAL-E-XM.产品类型",
+            "FIELD-VAL-E-XM.依据标准",
+            "FIELD-VAL-E-XM.子领域",
+            "FIELD-VAL-E-XM.实验室负责人",
+            "FIELD-VAL-E-XM.所属年度",
+            "FIELD-VAL-E-XM.技术主管",
+            "FIELD-VAL-E-XM.授权签字人",
+            "FIELD-VAL-E-XM.监督员",
+            "FIELD-VAL-E-XM.项目名称",
+            "FIELD-VAL-E-XM.项目编号",
+            "FIELD-VAL-E-XM.项目费用"
+          ],
+          "note": "S1 拒绝建案（When 不可执行），见 output.refused_obligations"
+        }
+      ],
       "evidence_truncated": 0,
       "suspected_stage": "P2",
       "suspected_files": [
         "build_obligations.py",
         "nodes/s1_generation.py"
       ],
-      "note": "TO 69/69 | EO 74/74 | BR 42/42(embedded 32, xc_causal 23) | IT 0/0 | state_misses=0"
+      "note": "TO 66/66 | EO 78/78 | BR 31/31(embedded 13, xc_causal 12, refused 0) | IT 0/0 | state_misses=0"
     },
     {
       "check_id": "V11",
@@ -154,11 +196,54 @@
         "build_obligations.py",
         "nodes/s0_topology.py"
       ],
-      "note": "composition_pairs=2 | phase_map=9 dims | gate_mirror_fails=0"
+      "note": "composition_pairs=2 | phase_map=10 dims | gate_mirror_fails=0"
+    },
+    {
+      "check_id": "V12",
+      "result": "pass",
+      "severity": "warning",
+      "fail_count": 0,
+      "evidence": [
+        {
+          "eo": "EO-CRU-042",
+          "proc": "PROC-092",
+          "phase": 3,
+          "expected": 2,
+          "basis": "stage_hint.EO-CRU-042.P3",
+          "linked_effects": [
+            {
+              "tid": "T-025",
+              "to_phase": 2
+            }
+          ],
+          "verdict": "over_pin_observation（入口锚/效果锚并存或钉高，人工复核）"
+        }
+      ],
+      "evidence_truncated": 0,
+      "suspected_stage": "P1",
+      "suspected_files": [
+        "srs_data/ (builder op stage_hint 声明)",
+        "nodes/s1_generation.py (_apply_stage_hint)"
+      ],
+      "note": "对账通过但有 1 项 over_pin 观察（入口状态锚 vs 效果锚教义并存，见 evidence）"
+    },
+    {
+      "check_id": "V13",
+      "result": "pass",
+      "severity": "blocker",
+      "fail_count": 0,
+      "evidence": [],
+      "evidence_truncated": 0,
+      "suspected_stage": "P3",
+      "suspected_files": [
+        "nodes/s1_generation.py (Then 模板)",
+        "nodes/field_validation.py (LLM 字段校验)"
+      ],
+      "note": "Then 接地分流：state 135 / 模板 23 / 字段校验 7 / 文本 105；pending_observable 豁免 12，无语料 0"
     }
   ],
   "metrics": {
-    "case_total": 143,
+    "case_total": 159,
     "dedup_ratio": 1.0,
     "guard_violations": 0,
     "dangling_deps": 0,
